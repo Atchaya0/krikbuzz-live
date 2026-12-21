@@ -12,3 +12,57 @@
 10. **What happens after restart?** MatchState and Delivery retain the scoreboard and sequences. Pending AI jobs are stored in the database.
 11. **What is the multi-instance limitation?** PostgreSQL locks state but the Hub and rate limiter are process-local. A single instance is required for complete broadcast until Redis integration is validated.
 12. **What remains to prove?** PostgreSQL concurrency, public WSS, cross-instance Redis, load latency over a real network, AI provider behavior and browser end-to-end tests.
+
+13. **What does a legal ball mean here?** cricket.deliver increments legal_balls unless outcome is Wd or Nb.
+14. **What does a no-ball score?** The simplified model awards one extra and does not count a legal delivery.
+15. **How do wides work?** They add one extra to the batting score and bowler's conceded runs, with no batter ball counted.
+16. **How is strike rotated?** Odd batter runs swap striker and non-striker; a completed legal over swaps them again.
+17. **Who bowls each over?** The five designated bowlers rotate using (over - 1) modulo five.
+18. **How are wickets tracked?** deliver increments batting wickets and bowler wickets, marks the batter out and selects the next batter.
+19. **What ends an innings?** Ten wickets, 120 legal balls, or reaching the target in the chase.
+20. **How is the target calculated?** live.turn sets the second innings target to first innings score plus one.
+21. **How are ties represented?** With equal scores at the end of innings two, cricket.deliver sets the result to Match tied.
+22. **How does the simulator run without fans?** main.py creates its task in the app lifespan independent of socket count.
+23. **What is the delivery interval?** A persisted next_delivery deadline is set to 2.7 seconds ahead; the loop checks every 100 ms.
+24. **Why persist next_delivery?** It allows a restarted instance to honor the last stored delivery cadence.
+25. **What makes ball identity durable?** Delivery has a unique match_id and seq constraint; MatchState holds the next sequence base.
+26. **What happens when a new cycle starts?** turn inserts a new MatchCycle and Innings while retaining MatchState.seq.
+27. **What does a scoreboard snapshot contain?** Current innings score, legal balls, extras, batter/bowler stats, strike, target and recent outcomes.
+28. **What does the REST replay endpoint do?** replay selects all Delivery records newer than since, ordered by seq, joining saved commentary.
+29. **Why is replay from PostgreSQL preferable to Redis?** Durable history survives consumer disconnects; pub/sub is transient.
+30. **How does the client identify a duplicate?** src.tsx discards incoming ball sequences no greater than last.current.
+31. **How does it handle a gap?** It closes the socket and reconnects with its latest successfully processed sequence.
+32. **How does reconnection back off?** The delay doubles with retry count up to 15 seconds plus random jitter.
+33. **How is a stale connection detected?** A 22-second client timer resets on incoming messages; the server sends heartbeats after idle periods.
+34. **Why check WebSocket origin?** Browser connections from unexpected sites are rejected when their Origin is outside Settings.origins.
+35. **How are cross-origin APIs restricted?** main.py CORSMiddleware allows configured origins, GET/POST and Authorization/Content-Type.
+36. **What is the JWT lifetime?** issue_token sets expiry eight hours after issue time.
+37. **How are JWT secrets configured?** config.Settings.from_env rejects missing, short or example secrets.
+38. **What is the password hashing algorithm?** argon2.PasswordHasher uses Argon2id and random salts.
+39. **Why verify a dummy hash on unknown email?** It reduces obvious timing differences between absent users and wrong passwords.
+40. **How is login abuse limited?** SlidingLimit maintains time-ordered event deques by request IP, allowing 10 attempts per minute.
+41. **What is admin bootstrap?** bootstrap_admin creates an environment-configured admin on startup if one does not already exist.
+42. **How does registration reject role injection?** Login model forbids extra fields and Signup always assigns role fan.
+43. **What is the difference between 401 and 403?** 401 means valid authentication is absent, 403 means valid authentication lacks the required role.
+44. **When can predictions be accepted?** submit derives the next target from legal balls and over_started; first attempted delivery locks that over.
+45. **Why do illegal deliveries lock an over?** deliver sets over_started true regardless of legal status.
+46. **How are points calculated?** points_for compares bucket positions; identical, adjacent and distance two score 10, 3 and 0.
+47. **What happens when the final over is partial?** score_predictions settles existing predictions at innings completion using the accumulated over total.
+48. **How is repeated scoring prevented?** PredictionScore uses prediction_id as its primary key and score_predictions checks for an existing record.
+49. **How is leaderboard accuracy derived?** ranks aggregates count of scored predictions and the count with ten points.
+50. **What is the chat limit?** SlidingLimit is keyed by user ID and accepts five attempts per ten seconds.
+51. **Why is chat moderation fail-closed?** engagement.chat returns 503 for provider failure before persisting a message.
+52. **What happens to a rejected message?** The endpoint returns 422 and no public ChatMessage is added.
+53. **How are chat messages restored?** The GET chat endpoint returns the most recent 100 messages ordered by ID; the frontend merges by ID.
+54. **How is prompt injection constrained?** structured sends untrusted text as serialized data, validates Pydantic output and exposes no arbitrary SQL or execution.
+55. **What is the commentary grounding strategy?** AI selects one of three verified fact-only lines. Unexpected text fails exact candidate validation and falls back.
+56. **How are numerical answers generated?** engagement.answer_question derives numbers from persisted scoreboard data using ordinary Python calculations.
+57. **What if the question cannot be answered?** A fixed response explains that available match data cannot answer it.
+58. **How are provider credentials kept off the frontend?** Only backend structured() reads AI_API_KEY from environment variables.
+59. **What does the 50-client test establish?** tests/load_tcp.py opens 50 TCP WebSockets against Uvicorn and asserts every sequence and measured latency.
+60. **What was the actual result?** 150 live events, zero missed, maximum 70.119 ms on the measured localhost run. Three reconnect events replayed in order.
+61. **Why are public measurements still needed?** Local TCP excludes hosting proxy, WAN, production database and deployment queueing.
+62. **How does the UI render untrusted fan text?** React JSX interpolates text as text nodes. It does not use dangerouslySetInnerHTML.
+63. **What happens when the Windows frontend builder is blocked?** Current verified state is a successful TypeScript check; Vite production build and browser screenshots require a permitted environment.
+64. **How is schema evolution managed?** Alembic revision 24960e433a55 creates the initial relational schema, independent of the application runtime.
+65. **What breaks first at scale?** Each connection consumes socket and queue memory while repeated reconnects amplify replay database reads. Redis fan-out and shared rate limits are required for future multi-instance operation.

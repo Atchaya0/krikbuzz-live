@@ -64,3 +64,8 @@ This is the target design. Redis carries transient notifications while PostgreSQ
 
 ## Auth
 A password is stored as an Argon2id hash with a random salt. Login verifies the hash and issues an HS256 token containing subject and expiry. JWT signatures detect tampering; the server validates expiration and loads the account role from the database. Missing, expired or invalid credentials return 401. An authenticated fan attempting an admin-only action receives 403.
+
+## Cricket rule scope
+The demo uses eleven fictional players per team and five designated bowlers. Each innings lasts 120 legal deliveries or until ten wickets or the chase reaches the target. Wides and no-balls score one extra; the demo does not model byes, leg-byes, no-ball bat runs, free hits, dismissals with crossed batters, rain, DLS or super overs. All rate calculations use legal balls. A partial final over is scored on actual accumulated runs. Predictions for an over that never starts remain unscored.
+
+The current implementation is single-instance. The database row lock protects state writes on PostgreSQL, but Hub and SlidingLimit are local. Redis fan-out/replay coordination and Redis rate limits are future work. The simulator task does not currently have automatic recovery if an unexpected database exception escapes its loop. Hosting must be checked before production use.

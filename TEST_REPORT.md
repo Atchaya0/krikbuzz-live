@@ -29,3 +29,5 @@ TypeScript checking passed. Vite bundling failed because Windows Application Con
 
 ## Limits
 Provider response and moderation tests use fixtures or deterministic fallback. No live AI coverage measurement, PostgreSQL concurrency test, browser end-to-end test or deployed verification has been completed.
+
+Final revised local suite after AI tool routing and joined replay query: 12 passed in 12.04s.
