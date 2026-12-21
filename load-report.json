@@ -1,0 +1,10 @@
+{
+  "transport": "in-process ASGI TestClient (no external network)",
+  "clients": 50,
+  "events_received": 150,
+  "missed_events": 0,
+  "p50_ms": 269.831,
+  "p95_ms": 1282.125,
+  "p99_ms": 1286.644,
+  "max_ms": 1292.174
+}

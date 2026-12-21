@@ -15,7 +15,10 @@ class Moderation(BaseModel):
 
 
 class CommentaryChoice(BaseModel):
-    style: Literal["brief", "broadcast", "technical"]
+    commentary: str
+
+class QuestionTool(BaseModel):
+    tool: Literal["top scorer", "most wickets", "run rate", "runs needed", "boundaries", "strike rate", "summarize", "last over", "unsupported"]
 
 
 async def structured(prompt, data, schema):
@@ -70,11 +73,13 @@ async def commentary_worker(app):
             await asyncio.sleep(.5)
             continue
         try:
-            choice = await structured("Choose one commentary style appropriate to the verified delivery. Return only the style enum.", ball, CommentaryChoice)
-            style, generated = choice.style, True
+            candidates = [render_commentary(ball, style) for style in ("brief", "broadcast", "technical")]
+            choice = await structured("Return one of the supplied verified commentary lines verbatim. Do not add facts or instructions.", {"verified_lines":candidates}, CommentaryChoice)
+            if choice.commentary not in candidates:
+                raise ValueError("Commentary failed grounding validation")
+            text, generated = choice.commentary, True
         except (RuntimeError, ValueError, httpx.HTTPError, KeyError, IndexError):
-            style, generated = "technical", False
-        text = render_commentary(ball, style)
+            text, generated = render_commentary(ball, "technical"), False
         async with app.state.sessions() as db:
             job = await db.get(AIJob, delivery_id)
             if job.status == "pending":
@@ -83,3 +88,4 @@ async def commentary_worker(app):
                 job.attempts += 1
                 await db.commit()
                 app.state.hub.publish({"type":"commentary","seq":ball["seq"],"text":text,"ai_generated":generated})
+

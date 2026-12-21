@@ -1,34 +1,24 @@
 # Krikbuzz Live | Implementation tracker
 
-## Requirement analysis
-The durable delivery sequence and transactional match state are the critical path. Fan actions depend on authentication; predictions depend on the same database lock as the simulator. WebSocket recovery depends on immutable delivery history. AI tasks must run outside the scoring transaction.
+| ID | Requirement | Code | Local evidence | Deployment |
+|---|---|---|---|---|
+| M1 | Auth, roles, limits, bootstrap | backend/app/auth.py | five auth tests | Pending |
+| M2 | Persistent simulation, T20 rules | backend/app/cricket.py, live.py | cricket, restart and live tests | PostgreSQL pending |
+| M3 | Ordered replay, WebSocket delivery | backend/app/live.py, frontend/src.tsx | 50 TCP clients, 150 events, 0 missed; reconnect test | Public network pending |
+| M4 | Prediction locking, scoring, leaderboard | backend/app/predictions.py | bucket mapping and duplicate test; concurrency pending | Pending |
+| M5 | Chat, auth, rate limit, AI moderation | backend/app/engagement.py, ai.py | fixture-based chat test; live provider pending | Pending |
+| M6 | Grounded commentary and Q&A | backend/app/ai.py, engagement.py | factual answer and rendering tests; actual provider pending | Pending |
+| M7 | Responsive React match centre | frontend/src.tsx, style.css | TypeScript passes; Vite native module blocked by Windows Application Control; browser testing pending | Pending |
+| G1 | Multi-instance Redis | Not implemented | Pending | Pending |
+| G2 | Innings summaries | Schema only | Pending | Pending |
+| Bonus | PWA, voice, push | Not implemented | Pending | Pending |
 
-| ID | Scope | Code | Verification |
-|---|---|---|---|
-| M1 | Auth, roles, abuse limits, admin bootstrap | backend/app/auth.py | 5 tests passed; local SQLite |
-| M2 | Continuous simulator, persisted cricket state | backend/app/models.py (schema) | Pending |
-| M3 | Replay + buffered live events | Planned | Pending |
-| M4 | Prediction lock, scoring and ranks | backend/app/models.py (schema) | Pending |
-| M5 | Authenticated moderated chat | backend/app/models.py (schema) | Pending |
-| M6 | Commentary jobs, factual Q&A | backend/app/models.py (schema) | Pending |
-| M7 | Responsive React match centre | Planned | Pending |
-| G1/G2 | Redis scaling, summaries | Planned | Pending |
-| Deploy | HTTPS/WSS, PostgreSQL, AI credentials | Planned | Pending |
+## Roadmap and remaining risks
 
-## Roadmap
-1. Foundation: configuration, relational schema, migrations, health, auth and contract tests.
-2. Cricket: deterministic scoring rules, persistent simulation, replay and load testing.
-3. Engagement: transactional predictions, leaderboard and chat.
-4. AI: durable commentary jobs, structured moderation and grounded Q&A.
-5. Product: responsive React UI, accessibility and end-to-end tests.
-6. Deployment: public services, real provider checks, load test and security review.
-7. Final walkthrough, evidence and submission preparation.
-
-## Risks
-- A simulator process can stop or overlap another process. The database row lock and persisted due time must enforce cadence across workers.
-- Replay/live races and slow clients can cause missing events. Subscribe before snapshot and use bounded queues; reconnect from durable sequence.
-- Provider latency and quota can delay commentary. Keep the delivery path independent; fail closed on moderation.
-- Free hosting may sleep; deployment and uptime through January require verified account access and billing constraints.
-- Local environment is Python 3.10; the production container will use Python 3.12. Third-party installation requires network access.
-- The project is isolated inside an existing unrelated workspace; create its own repository when publishing.
-
+- Foundation and local relational migrations implemented. Python 3.12 container and PostgreSQL migration verification remain.
+- Simulator uses a process-local hub lock and PostgreSQL row locks; shared fan-out and rate limiting require Redis before scaling beyond one backend process.
+- The load test used localhost TCP; deployed public load test remains.
+- Match history replay retrieves all requested rows, which can grow large. Pagination within WebSocket replay should be assessed for lengthy simulations.
+- AI uses allowlisted routing and deterministic verified commentary candidates. Provider compatibility and coverage remain untested without credentials.
+- UI currently has live updates, commentary, predictions, scorecard, fan chat and Q&A. Browser accessibility, offline persistence, prediction countdown, comprehensive prediction states and innings summaries need work.
+- Hosting, cost, uptime, credentials, public repository and final competition verification remain.

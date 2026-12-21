@@ -97,13 +97,12 @@ async def simulator(app):
 
 async def replay(app, since, boundary=None):
     async with app.state.sessions() as db:
-        query = select(Delivery).where(Delivery.match_id == DEMO, Delivery.seq > since)
+        query = select(Delivery, Commentary).outerjoin(Commentary, Commentary.delivery_id == Delivery.id).where(Delivery.match_id == DEMO, Delivery.seq > since)
         if boundary is not None:
             query = query.where(Delivery.seq <= boundary)
-        rows = (await db.scalars(query.order_by(Delivery.seq))).all()
+        rows = (await db.execute(query.order_by(Delivery.seq))).all()
         results = []
-        for row in rows:
-            comment = await db.get(Commentary, row.id)
+        for row, comment in rows:
             results.append({**row.payload, **({"commentary":comment.text, "ai_generated":comment.ai_generated} if comment else {})})
         return results
 
@@ -184,5 +183,6 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
         receiver.cancel()
         with suppress(asyncio.CancelledError, WebSocketDisconnect):
             await receiver
+
 
 
