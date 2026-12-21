@@ -1,24 +1,17 @@
-# Krikbuzz Live | Implementation tracker
+# Krikbuzz Live — implementation tracker
 
-The [acceptance gate](ACCEPTANCE_GATE.md) is the requirement-by-requirement authoritative status matrix.
+See [ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md) for the complete requirement mapping and [TEST_REPORT.md](TEST_REPORT.md) for actual evidence.
 
-| ID | Scope | Code / evidence | Status |
-|---|---|---|---|
-| M1 | Auth and roles | auth.py, config.py; auth/phase2 tests | LOCALLY VERIFIED |
-| M2 | Cricket simulator and persistent state | cricket.py/live.py; local PostgreSQL integration | LOCALLY VERIFIED |
-| M3 | Replay, reconnect, sustained fan-out | live.py, src.tsx, sustained-local-report-v3.json | LOCALLY VERIFIED |
-| M4 | Prediction lock, scoring, ranks | predictions.py, PostgreSQL integration with independent connections | LOCALLY VERIFIED |
-| M5 | Authenticated persistent chat and local limiter | engagement.py, fixture tests, PostgreSQL persistence | LOCALLY VERIFIED |
-| M5 | Real AI moderation | ai.py and real-provider tests | BLOCKED |
-| M6 | Factual answers, commentary jobs, fallback | ai.py, engagement.py, local tests | LOCALLY VERIFIED |
-| M6 | Live AI-generated commentary and tool routing | real-provider tests | BLOCKED |
-| M7 | Responsive actual browser workflow | Playwright test, four screenshot widths | LOCALLY VERIFIED |
-| Deploy | Public HTTPS/WSS and managed PostgreSQL | DEPLOYMENT.md | BLOCKED |
-| Optional | Redis, summaries, PWA, voice, push | Pending mandatory acceptance | NOT IMPLEMENTED |
+| Area | Phase 3 status |
+|---|---|
+| Auth / roles / cricket / persistent replay / prediction | Local verification passes on Python 3.12 and PostgreSQL |
+| Mixed workload | 5,000 events, 17 reconnects, 485.849 ms max and 2.654s max interval using synthetic AI fixture |
+| AI quota / async commentary / grounding / provider failures | Local fixture verification passes; real Free Tier Gemini key pending |
+| Frontend | Production build, responsive browser checks, PWA offline and reconnect verified locally |
+| Voice | UI and API fixture verified. Real mic and speech service pending |
+| Security | Python 3.12 and npm audits zero known vulnerabilities; targeted secret signatures scan clean |
+| Zero-cost deployment | Azure Student / Oracle Always Free evaluation and VM Compose config prepared; account and DNS pending |
+| G1 / G2 / Web Push | Pending mandatory real AI verification |
+| Competition submission | Not submitted |
 
-## Remaining work
-- Gemini key and account quota are pending. Run real-provider tests and independent browser chat verification, then measure token usage and coverage.
-- Developer deferred hosting payments. Once approved, publish the repository, deploy on always-on backend and database, verify WSS/HTTPS and repeat sustained benchmark publicly.
-- Python 3.12 production dependency audit must pass. Local Python 3.10 cannot install patched dnspython 2.9.2.
-- Verify full accessibility, actual cross-browser moderated chat, error states and final product transitions. V3 timing passed on isolated local host; V2 failed under competing tasks. Both reports are retained.
-- Optional features are gated by mandatory live verification. No submission has been made.
+Next actions after developer configures eligible free account and key: inspect model availability and quota, run actual Gemini tests, select VM with active zero-spend constraints, publish existing repo and deploy, verify publicly. See [ZERO_COST_DEPLOYMENT.md](ZERO_COST_DEPLOYMENT.md).

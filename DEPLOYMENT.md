@@ -37,3 +37,6 @@ The test requires an empty dedicated database; it exercises two independent app 
 
 ### Publishing
 Create a new empty GitHub repository named krikbuzz-live and make it public when ready. Set the remote on this existing nested repository only, push the existing commits, and inspect GitHub Actions before connecting Vercel and Render. Use only secret environment settings on hosting dashboards. No repository remote has been configured yet.
+
+## Phase 3 zero-cost decision
+The developer has a strict ₹0 additional budget; the earlier paid-hosting recommendation is superseded. See [ZERO_COST_DEPLOYMENT.md](ZERO_COST_DEPLOYMENT.md) for current verified published allowances, eligibility, risks, quota calculations and exact VM instructions. Azure for Students is the preferred candidate if eligible and credit limits stay enabled. Oracle Always Free is the alternative, subject to resource allocation and idle-reclaim rules. Neither account is yet available to this project, so public deployment is not verified.

@@ -1,25 +1,27 @@
-# Phase 2 acceptance gate
+# Phase 3 acceptance gate
 
-Statuses refer to evidence already obtained, not predictions about deployment. No requirement has LIVE VERIFIED status because the user requested local verification and deferred paid infrastructure.
+This gate distinguishes actual local evidence from live public verification. All ten initial commits are preserved. No paid service or competition submission has been created.
 
-| Requirement | Status | Source and evidence | Remaining limitation |
+| Requirement | Status | Source and evidence | Remaining limitation / live verification |
 |---|---|---|---|
-| M1 JWT, signup/login, fan/admin authorization, rate limits | LOCALLY VERIFIED | auth.py, config.py; test_auth.py, test_phase2.py, postgres test | Public HTTPS and deployment security verification pending |
-| M2 persistence, legal balls, extras, T20, cycles | LOCALLY VERIFIED | cricket.py, live.py, models.py; cricket/phase2/postgres tests | V3 met cadence locally; V2 missed during competing workloads. Official full cricket laws outside demo scope. |
-| M3 ordered live and replay, reconnect | LOCALLY VERIFIED | live.py, src.tsx; sustained reports with 5,000/5,000 and 17/17 reconnects | V3 meets local timing; public load not run |
-| M3 sub-second sustained performance | LOCALLY VERIFIED | sustained-local-report-v3.json; 149.637 ms max live latency and 2.842s maximum cadence interval | V2 missed during competing workloads; repeat publicly |
-| M4 predictions / scoring / leaderboard | LOCALLY VERIFIED | predictions.py, live.py; PostgreSQL duplicate race, score, restart and illegal ball lock | PostgreSQL first illegal delivery race covered in latest integration; public leaderboard browser test pending |
-| M5 persistent authenticated rate-limited chat | LOCALLY VERIFIED | engagement.py; fixture-based test and PostgreSQL persistence | Real moderation and two independent browser sessions require AI key |
-| M5 real AI moderation | BLOCKED | ai.py; test_real_ai.py gated | Gemini credentials and quota |
-| M6 commentary persistence/grounding/fallback | LOCALLY VERIFIED | ai.py; local fixtures, display and job persistence | Full batch worker/provider behavior needs real credentials |
-| M6 actual AI commentary and Ask tool selection | BLOCKED | ai.py, engagement.py; test_real_ai.py | Real provider and coverage measurement |
-| M7 front-end responsiveness, auth and navigation | LOCALLY VERIFIED | src.tsx, style.css; Playwright browser test 320/390/768/1440 | Comprehensive accessibility and public browser verification pending |
-| M7 complete product states | IMPLEMENTED BUT UNTESTED | frontend src; prediction personal history and error states | Chat and AI unavailable/error flows need full browser testing |
-| PostgreSQL migration and durability | LOCALLY VERIFIED | initial Alembic; test_postgres.py against PostgreSQL 18.4 | Hosted Linux asyncpg verification pending |
-| Deployment and public repo | BLOCKED | DEPLOYMENT.md; Dockerfile and CI prepared | User deferred hosting; no remote URL or live URL |
-| G1 Redis cross-instance delivery | NOT IMPLEMENTED | Local Hub and rate limiter | Optional gated by mandatory LIVE VERIFIED |
-| G2 AI innings summaries | NOT IMPLEMENTED | Schema only | Optional gated by mandatory LIVE VERIFIED |
-| Bonus PWA, voice, push | NOT IMPLEMENTED | None | Optional gated by mandatory LIVE VERIFIED |
+| M1 JWT, signup/login, fan/admin authorization, rate limiting | LOCALLY VERIFIED | auth.py, config.py; auth, phase2, security tests; Python 3.12 regression | Public HTTPS/auth security unverified |
+| M2 persistent T20 simulator and cadence | LOCALLY VERIFIED | cricket.py, live.py, test_postgres.py; mixed PostgreSQL report, max interval 2.654s | Public continuous deployment pending; simplified cricket laws |
+| M3 ordered replay/reconnect and bounded queues | LOCALLY VERIFIED | live.py, src.tsx, sustained-local-report-phase3-mixed.json; 5,000/5,000, 17/17 reconnects | Public WSS load pending |
+| M3 sub-second mixed latency | LOCALLY VERIFIED | 485.849ms max, 210.346ms p95; synthetic AI mixed run | Real Gemini concurrent mixed run and public network unverified |
+| M4 predictions / locking / scoring / ranks | LOCALLY VERIFIED | predictions.py, test_postgres.py; Python 3.12 + asyncpg, all buckets and concurrent locking | Public scoring and leaderboard pending |
+| M5 persistent chat, auth, sliding limits | LOCALLY VERIFIED | engagement.py; DB fixture tests and 130 accepted writes in mixed run | Real moderation and independent browser chat pending |
+| M5 real AI moderation | BLOCKED | ai.py, test_real_ai.py, browser gated test | Free Tier Gemini key/account quota not configured |
+| M6 grounded commentary persistence and fallback | LOCALLY VERIFIED | ai.py, test_ai_quota.py; synthetic timeout/429/schema tests; per-seq fallback broadcast | Real AI coverage pending |
+| M6 actual AI commentary, moderation and grounded tool selection | BLOCKED | inspect_gemini.py, test_real_ai.py; quota reserve and batch controls | User key absent. No real model response, measured token usage or free-project quota yet. Default quota cannot support full daily coverage. |
+| M7 responsive frontend, product states | LOCALLY VERIFIED | src.tsx/style.css; actual Chrome workflow on desktop/mobile, fallback and offline cache | Complete screen-reader audit and public browser workflow pending |
+| PostgreSQL migrations and durability | LOCALLY VERIFIED | Alembic and PostgreSQL integration on Python 3.12 / asyncpg | Hosted database unverified |
+| Dependency security | LOCALLY VERIFIED | Python 3.12 pip-audit and npm audit both zero known vulnerabilities, targeted Git signature scan | Full hosted environment security unverified |
+| Deployment readiness | IMPLEMENTED BUT UNTESTED | deploy/compose.vm.yml, Caddyfile, start.sh, check.sh, /api/ready, ZERO_COST_DEPLOYMENT.md; Compose syntax validated | No available free VM/account or DNS hostname; actual Caddy TLS and public URL pending |
+| Public GitHub repo and live HTTPS/WSS | BLOCKED | Existing local ten commits plus Phase 3 commits | User configuring cloud account; no remote URL |
+| G1 Redis cross-instance scaling | NOT IMPLEMENTED | Existing single-instance Hub and limiter | Explicitly gated until mandatory local real-AI verification passes |
+| G2 AI innings highlights | NOT IMPLEMENTED | InningsSummary table schema only | Explicitly gated until mandatory local real-AI verification passes |
+| Bonus PWA install/offline | LOCALLY VERIFIED | manifest, app icons, sw.js, local score cache and actual Chrome offline navigation/reconnect | Browser installation on real mobile device and hosted HTTPS pending |
+| Bonus Voice Ask | IMPLEMENTED BUT UNTESTED | src.tsx; browser API fixture exercised dictation-to-text and text fallback | Actual microphone permissions/STT/TTS and public browser verification pending |
+| Bonus Wicket Web Push | NOT IMPLEMENTED | No real push subscription or VAPID flow | Remaining optional work |
 
-**Final gate: not submission-ready.** See AUDIT_REPORT.md, TEST_REPORT.md and DEPLOYMENT.md for findings, raw evidence and next actions.
-
+**No requirements are LIVE VERIFIED.** Budget is ₹0. The exact external blockers are a confirmed free-tier Gemini key/model quota and eligible free VM account plus hostname. No claim of submission-ready status is made.

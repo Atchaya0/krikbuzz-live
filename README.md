@@ -2,7 +2,7 @@
 
 AI-powered real-time T20 cricket match centre built for India AI Open 2026. The live demo persists deliveries and match state, serves ordered WebSocket replay, supports authenticated fan predictions and chat, and implements grounded AI features.
 
-**Phase 2 status:** local backend, PostgreSQL and browser checks passed. The public deployment and real Gemini verification remain blocked by the developer's hosting decision and the pending AI key. See [acceptance gate](ACCEPTANCE_GATE.md).
+**Phase 3 status:** Python 3.12 backend, PostgreSQL, production browser and synthetic mixed load checks passed. Real Gemini and public deployment require a confirmed free-tier key and eligible free cloud account. Additional budget is INR 0. See [acceptance gate](ACCEPTANCE_GATE.md).
 
 ## Local setup
 Use Python 3.12 and Node 22 for fresh environments. From the project root:
@@ -26,7 +26,7 @@ npm run dev
 
 Visit http://localhost:5173. Default backend port is 8000. SQLite is the default local database; production requires PostgreSQL. Set DATABASE_URL to the actual PostgreSQL connection URL and apply migrations. Environment variables take precedence over the ignored project-root .env. Set ADMIN_EMAIL and ADMIN_PASSWORD (at least 16 characters) before first startup to create an administrator. Public signup always creates a fan.
 
-The official Rollup WebAssembly build is used through the dependency override; Windows Application Control stays enabled. The original native build was blocked. Python 3.12 is the required production environment because patched dnspython requires Python 3.11 or later. The earlier local backend test runs used Windows Python 3.10.
+The official Rollup WebAssembly build is used through the dependency override; Windows Application Control stays enabled. The original native build was blocked. Python 3.12 is the required production environment because patched dnspython requires Python 3.11 or later. The earlier Phase 2 local runs used Windows Python 3.10; Phase 3 installed and verified Python 3.12.16.
 
 ## Test commands
 
@@ -42,7 +42,7 @@ Within frontend, run `npm run lint` and `npm run build`. Install Chrome or Playw
 
 ## Verified performance
 
-Latest isolated localhost sustained TCP benchmark delivered 5,000/5,000 events across 50 clients with no missed, duplicate or out-of-order events, 17/17 successful reconnects, maximum live latency 149.637 ms and max delivery interval 2.842 s. Earlier V2 timing failure is retained and documented. All public deployment verification remains pending.
+Phase 3 mixed PostgreSQL workload delivered 5,000/5,000 events across 50 clients with no missed, duplicate or out-of-order events and 17/17 reconnects. Maximum live latency was 485.849 ms and maximum delivery interval 2.654 s; the synthetic AI provider fixture and 1,223 concurrent API calls are explicitly documented. Earlier isolated V3 and failed V2 reports are retained; public verification remains pending.
 
 ## Documentation
 
@@ -56,3 +56,9 @@ Latest isolated localhost sustained TCP benchmark delivered 5,000/5,000 events a
 - [AI usage](AI_USAGE.md)
 
 Single-instance architecture is the verified target. Redis cross-instance fan-out, AI innings summaries and bonus functionality remain future work pending mandatory verification. No competition submission or paid hosting purchase occurred.
+
+## Phase 3
+The project now has a nominal 2.5-second delivery schedule, deadline-based simulator, mixed PostgreSQL workload benchmark, quota-aware AI batching, production Python 3.12 audit and PWA offline scorecard. [ZERO_COST_DEPLOYMENT.md](ZERO_COST_DEPLOYMENT.md) supersedes the earlier paid-hosting decision; strict additional budget is INR 0. The local PWA demonstrates reload/recovery using cached public data, with voice controls available where the browser supports them. Real Gemini and cloud account setup are pending.
+
+Use `backend/inspect_gemini.py` after configuring the ignored AI_API_KEY to list provider model availability. For mixed PostgreSQL load, install backend requirements, use a fresh migrated TEST_DATABASE_URL and run `python tests/load_mixed.py` from backend. Set MIXED_FIXTURE_AI=1 strictly for a synthetic benchmark; omit to invoke the real configured provider. This tool can consume API quota.
+

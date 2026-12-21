@@ -60,6 +60,8 @@ async def test_postgres_transactions_and_recovery(monkeypatch):
             p1=await ca.post("/api/matches/demo/predictions",json=p,headers=headers)
             assert p1.status_code==409
             assert (await ca.post("/api/matches/demo/predictions",json=p,headers=rival_headers)).status_code==409
+            updates=asyncio.Queue(maxsize=64)
+            a.state.hub.clients.add(updates)
             monkeypatch.setattr(live,"random_outcome",lambda:"0")
             for _ in range(6):
                 await live.turn(a,force=True)
@@ -67,6 +69,12 @@ async def test_postgres_transactions_and_recovery(monkeypatch):
             assert leaders[0]["points"]==10 and leaders[0]["correct"]==1
             assert {entry["name"]:entry["points"] for entry in leaders}["Adjacent"]==3
             assert {entry["name"]:entry["points"] for entry in leaders}["Distant"]==0
+            broadcast=[]
+            while not updates.empty():
+                message,_=updates.get_nowait()
+                if message["type"]=="leaderboard":
+                    broadcast=message["leaderboard"]
+            assert broadcast==leaders
             chat=await ca.post("/api/matches/demo/chat",headers=headers,json={"text":"Great match"})
             assert chat.status_code==201
             assert (await cb.get("/api/matches/demo/chat")).json()["messages"][0]["text"]=="Great match"
