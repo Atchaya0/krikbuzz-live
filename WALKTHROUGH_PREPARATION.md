@@ -63,7 +63,7 @@
 60. **What was the actual result?** 150 live events, zero missed, maximum 70.119 ms on the measured localhost run. Three reconnect events replayed in order.
 61. **Why are public measurements still needed?** Local TCP excludes hosting proxy, WAN, production database and deployment queueing.
 62. **How does the UI render untrusted fan text?** React JSX interpolates text as text nodes. It does not use dangerouslySetInnerHTML.
-63. **What happens when the Windows frontend builder is blocked?** Current verified state is a successful TypeScript check; Vite production build and browser screenshots require a permitted environment.
+63. **What happens when the Windows frontend builder is blocked?** The official Rollup WebAssembly package builds on this Windows environment, with a successful TypeScript check and real Playwright screenshots.
 64. **How is schema evolution managed?** Alembic revision 24960e433a55 creates the initial relational schema, independent of the application runtime.
 65. **What breaks first at scale?** Each connection consumes socket and queue memory while repeated reconnects amplify replay database reads. Redis fan-out and shared rate limits are required for future multi-instance operation.
 
@@ -78,3 +78,4 @@
 Corrections to earlier Q&A: socket replay is now paged, replayed events carry a replay flag; server rejects future cursors. The simulator's due timestamp retains its timezone instead of relabeling it. Provider comments can be batched and retry once on transient failure, and the workers are supervised. Application Control blocked the native Rollup package; its official WebAssembly distribution builds successfully. The database integration now measures actual PostgreSQL 18.4 instead of assuming portability.
 
 V3 isolated sustained benchmark passed both the one-second live threshold and three-second cadence threshold (max live 149.637ms, max interval 2.842s). Preserve V2 as evidence of the sensitivity to concurrent host workloads.
+

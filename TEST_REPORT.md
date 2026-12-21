@@ -50,3 +50,9 @@ After one-time serialization per Hub broadcast, SQLite WAL and graceful worker s
 Source-history credential signature scan across the seven commits present at scan time returned zero candidate signatures (Gemini/Groq/GitHub token and private-key patterns). No tracked .env, local database or PostgreSQL password file. This is a targeted signature check, not a guarantee that arbitrary secrets are absent.
 
 Final PostgreSQL integration after adding a race between the first illegal delivery and a second fan's prediction, plus an idempotent scoring re-run: **1 passed in 12.64s**. Final Chrome workflow after recent-history initialization, prediction history and leaderboard UI: **1 passed in 14.1s** with the four actual screenshots refreshed. A real-provider two-browser chat test was added and is gated by RUN_LIVE_AI=1.
+
+Python dependency audit ran using pip-audit under local Python 3.10: four advisory entries, two affected packages. Requirements were patched to pytest >=9.0.3 and dnspython >=2.9.2 on Python 3.11+. The latter version is unavailable to Python 3.10. Added mandatory Python 3.12 audit to CI. Local DNS advisories remain until a supported production Python environment is used; see AUDIT_REPORT.md.
+
+Patched test tools were installed separately (pytest 9.2.0 and pytest-asyncio 1.5.0), and the suite passed 17 tests with 8 gated skips in 22.14s. Configured the async fixture loop scope explicitly afterward.
+
+Repeat Python requirements audit on 3.10 confirmed pytest advisory resolved, with only two dnspython advisories remaining (CVE-2026-114605 and CVE-2026-128089). Python 3.12 CI is configured to install the patched version and repeat the audit; local production-grade security verification remains pending.

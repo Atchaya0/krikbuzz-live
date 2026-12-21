@@ -28,6 +28,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - run: pip install pip-audit
+      - run: pip-audit -r requirements.txt
       - run: python -m pytest -q tests
       - run: python -m alembic upgrade head
         env:

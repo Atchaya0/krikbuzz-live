@@ -1,27 +1,24 @@
 # Krikbuzz Live | Implementation tracker
 
-| ID | Requirement | Code | Local evidence | Deployment |
-|---|---|---|---|---|
-| M1 | Auth, roles, limits, bootstrap | backend/app/auth.py | five auth tests | Pending |
-| M2 | Persistent simulation, T20 rules | backend/app/cricket.py, live.py | cricket, restart and live tests | PostgreSQL pending |
-| M3 | Ordered replay, WebSocket delivery | backend/app/live.py, frontend/src.tsx | 50 TCP clients, 150 events, 0 missed; reconnect test | Public network pending |
-| M4 | Prediction locking, scoring, leaderboard | backend/app/predictions.py | bucket mapping and duplicate test; concurrency pending | Pending |
-| M5 | Chat, auth, rate limit, AI moderation | backend/app/engagement.py, ai.py | fixture-based chat test; live provider pending | Pending |
-| M6 | Grounded commentary and Q&A | backend/app/ai.py, engagement.py | factual answer and rendering tests; actual provider pending | Pending |
-| M7 | Responsive React match centre | frontend/src.tsx, style.css | TypeScript passes; Vite native module blocked by Windows Application Control; browser testing pending | Pending |
-| G1 | Multi-instance Redis | Not implemented | Pending | Pending |
-| G2 | Innings summaries | Schema only | Pending | Pending |
-| Bonus | PWA, voice, push | Not implemented | Pending | Pending |
+The [acceptance gate](ACCEPTANCE_GATE.md) is the requirement-by-requirement authoritative status matrix.
 
-## Roadmap and remaining risks
+| ID | Scope | Code / evidence | Status |
+|---|---|---|---|
+| M1 | Auth and roles | auth.py, config.py; auth/phase2 tests | LOCALLY VERIFIED |
+| M2 | Cricket simulator and persistent state | cricket.py/live.py; local PostgreSQL integration | LOCALLY VERIFIED |
+| M3 | Replay, reconnect, sustained fan-out | live.py, src.tsx, sustained-local-report-v3.json | LOCALLY VERIFIED |
+| M4 | Prediction lock, scoring, ranks | predictions.py, PostgreSQL integration with independent connections | LOCALLY VERIFIED |
+| M5 | Authenticated persistent chat and local limiter | engagement.py, fixture tests, PostgreSQL persistence | LOCALLY VERIFIED |
+| M5 | Real AI moderation | ai.py and real-provider tests | BLOCKED |
+| M6 | Factual answers, commentary jobs, fallback | ai.py, engagement.py, local tests | LOCALLY VERIFIED |
+| M6 | Live AI-generated commentary and tool routing | real-provider tests | BLOCKED |
+| M7 | Responsive actual browser workflow | Playwright test, four screenshot widths | LOCALLY VERIFIED |
+| Deploy | Public HTTPS/WSS and managed PostgreSQL | DEPLOYMENT.md | BLOCKED |
+| Optional | Redis, summaries, PWA, voice, push | Pending mandatory acceptance | NOT IMPLEMENTED |
 
-- Foundation and local relational migrations implemented. Python 3.12 container and PostgreSQL migration verification remain.
-- Simulator uses a process-local hub lock and PostgreSQL row locks; shared fan-out and rate limiting require Redis before scaling beyond one backend process.
-- The load test used localhost TCP; deployed public load test remains.
-- Match history replay retrieves all requested rows, which can grow large. Pagination within WebSocket replay should be assessed for lengthy simulations.
-- AI uses allowlisted routing and deterministic verified commentary candidates. Provider compatibility and coverage remain untested without credentials.
-- UI currently has live updates, commentary, predictions, scorecard, fan chat and Q&A. Browser accessibility, offline persistence, prediction countdown, comprehensive prediction states and innings summaries need work.
-- Hosting, cost, uptime, credentials, public repository and final competition verification remain.
-
-## Phase 2 tracker
-The [acceptance gate](ACCEPTANCE_GATE.md) is the authoritative status matrix. The Phase 1 pending fields above are historical. PostgreSQL 18 integration, frontend production build and Chrome browser workflow are locally verified. Real AI key, sustained latency threshold under workload, public hosting and optional features remain pending.
+## Remaining work
+- Gemini key and account quota are pending. Run real-provider tests and independent browser chat verification, then measure token usage and coverage.
+- Developer deferred hosting payments. Once approved, publish the repository, deploy on always-on backend and database, verify WSS/HTTPS and repeat sustained benchmark publicly.
+- Python 3.12 production dependency audit must pass. Local Python 3.10 cannot install patched dnspython 2.9.2.
+- Verify full accessibility, actual cross-browser moderated chat, error states and final product transitions. V3 timing passed on isolated local host; V2 failed under competing tasks. Both reports are retained.
+- Optional features are gated by mandatory live verification. No submission has been made.
