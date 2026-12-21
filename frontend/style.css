@@ -31,3 +31,17 @@ article>div:nth-child(3){overflow-wrap:anywhere}
   .grid[data-tab="Live feed"] .primary .panel,.grid[data-tab="Predictions"] .primary .panel{order:0}
   .grid[data-tab="Live feed"] aside .panel:not(.prediction-panel),.grid[data-tab="Predictions"] aside .panel:not(.prediction-panel){order:1}
 }
+
+
+.highlights article { display: block; border-top: 1px solid var(--line, #263440); padding: 1rem 0; }
+.highlights article:last-child { padding-bottom: 0; }
+.summary-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.summary-heading small { color: #8da6b6; font-size: .75rem; }
+.highlights ul { margin: .75rem 0 0; padding-left: 1.25rem; line-height: 1.6; }
+.highlights li { margin-bottom: .3rem; }
+
+.account-name { max-width: 12ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #b9c7d0; font-size: .85rem; }
+.batter-status { display: block; color: #92a5b5; font-size: .72rem; margin-top: 3px; }
+.question-suggestions { display: flex; gap: 6px; flex-wrap: wrap; }
+.question-suggestions button { font-size: .8rem; padding: 7px 10px; text-align: left; }
+@media (max-width: 720px) { .account-name { display: none; } }

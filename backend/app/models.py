@@ -125,4 +125,17 @@ class AIJob(Base):
 class InningsSummary(Base):
     __tablename__ = "innings_summaries"
     innings_id: Mapped[int] = col(ForeignKey("innings.id"), primary_key=True)
-    highlights: Mapped[list] = col(JSON)
+    highlights: Mapped[list | dict] = col(JSON)
+
+
+class PushSubscription(Base):
+    __tablename__ = "push_subscriptions"
+    endpoint: Mapped[str] = col(Text, primary_key=True)
+    user_id: Mapped[int] = col(ForeignKey("users.id"), index=True)
+    keys: Mapped[dict] = col(JSON)
+
+
+class PushEvent(Base):
+    __tablename__ = "push_events"
+    delivery_id: Mapped[int] = col(ForeignKey("deliveries.id"), primary_key=True)
+    created_at: Mapped[datetime] = col(DateTime(timezone=True), default=utcnow)

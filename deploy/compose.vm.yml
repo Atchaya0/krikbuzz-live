@@ -13,11 +13,24 @@ services:
       retries: 10
     volumes:
       - db-data:/var/lib/postgresql/data
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
   backend:
     build: ../backend
     restart: unless-stopped
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql+asyncpg://krikbuzz:${POSTGRES_PASSWORD}@postgres:5432/krikbuzz
@@ -28,6 +41,10 @@ services:
       AI_PROVIDER: gemini
       AI_MODEL: ${AI_MODEL:-gemini-2.5-flash-lite}
       AI_API_KEY: ${AI_API_KEY:-}
+      REDIS_URL: redis://redis:6379/0
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       AI_MAX_RPM: ${AI_MAX_RPM:-10}
       AI_MAX_RPD: ${AI_MAX_RPD:-100}
       AI_COMMENTARY_BATCH_SIZE: ${AI_COMMENTARY_BATCH_SIZE:-8}
@@ -56,5 +73,6 @@ services:
         condition: service_healthy
 volumes:
   db-data:
+  redis-data:
   caddy-data:
   caddy-config:

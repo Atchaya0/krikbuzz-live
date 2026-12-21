@@ -64,3 +64,21 @@ self.addEventListener('fetch', event => {
     })());
   }
 });
+
+
+self.addEventListener('push', event => {
+  if (!event.data) return;
+  const data = event.data.json();
+  event.waitUntil(self.registration.showNotification(data.title, {
+    body: data.body, tag: data.tag, icon: '/icon-192.png', badge: '/icon-192.png'
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
+    if (windows.length) return windows[0].focus();
+    return self.clients.openWindow('/');
+  })());
+});

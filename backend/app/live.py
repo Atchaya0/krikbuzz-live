@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .auth import admin_user
 from .cricket import deliver, new_innings, random_outcome, scoreboard, TEAM_NAMES, TEAMS
-from .models import Match, MatchState, MatchCycle, Innings, Player, Delivery, AIJob, Commentary
+from .models import Match, MatchState, MatchCycle, Innings, Player, Delivery, AIJob, Commentary, PushEvent
 
 router = APIRouter()
 DEMO = "demo"
@@ -21,6 +21,20 @@ class Hub:
     def __init__(self):
         self.clients = set()
         self.lock = asyncio.Lock()
+        self.distributed = None
+
+    async def send(self, message):
+        if self.distributed:
+            await self.distributed.send(self, message)
+        else:
+            self.publish(message)
+
+    def disconnect_all(self):
+        for queue in tuple(self.clients):
+            self.clients.discard(queue)
+            while not queue.empty():
+                queue.get_nowait()
+            queue.put_nowait(None)
 
     def publish(self, message):
         event = (message, json.dumps(message, separators=(",", ":")))
@@ -85,16 +99,19 @@ async def turn(app, *, force=False):
             db.add(delivery)
             await db.flush()
             db.add(AIJob(delivery_id=delivery.id))
+            from .push import configured
+            if ball["wicket"] and configured():
+                db.add(PushEvent(delivery_id=delivery.id))
             from .predictions import score_predictions, ranks
             settled = ball["over_finished"] or state["status"] == "complete"
             if settled:
                 await score_predictions(db, row.innings_id, ball["over"], ball["over_total"])
             await db.commit()
-            app.state.hub.publish(payload)
+            await app.state.hub.send(payload)
     if settled:
         async with app.state.sessions() as db:
             leaders = await ranks(db, DEMO)
-        app.state.hub.publish({"type":"leaderboard", "leaderboard":leaders})
+        await app.state.hub.send({"type":"leaderboard", "leaderboard":leaders})
     return payload
 
 
@@ -197,6 +214,11 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
                 break
             if task not in done:
                 task.cancel()
+                async with ws.app.state.sessions() as db:
+                    current = (await db.get(MatchState, DEMO)).seq
+                if current > last:
+                    await ws.close(code=1012)
+                    break
                 await asyncio.wait_for(ws.send_json({"type": "heartbeat"}), timeout=1)
                 continue
             event = task.result()

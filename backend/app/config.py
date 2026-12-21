@@ -10,6 +10,7 @@ class Settings:
     origins: tuple[str, ...]
     admin_email: str = ""
     admin_password: str = ""
+    redis_url: str = ""
 
     @classmethod
     def from_env(cls):
@@ -26,5 +27,6 @@ class Settings:
             origins,
             os.environ.get("ADMIN_EMAIL", ""),
             os.environ.get("ADMIN_PASSWORD", ""),
+            os.environ.get("REDIS_URL", ""),
         )
 

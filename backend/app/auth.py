@@ -36,7 +36,7 @@ class SlidingLimit:
         self.events = defaultdict(deque)
         self.next_cleanup = 0
 
-    def check(self, key):
+    async def check(self, key):
         now = monotonic()
         if now >= self.next_cleanup:
             self.events = defaultdict(deque, {k: v for k, v in self.events.items()
@@ -92,7 +92,7 @@ async def admin_user(user: User = Depends(current_user)):
 
 @router.post("/signup", status_code=201)
 async def signup(data: Signup, request: Request):
-    request.app.state.signup_limit.check(request.client.host)
+    await request.app.state.signup_limit.check(request.client.host)
     password_hash = await asyncio.to_thread(hasher.hash, data.password)
     async with request.app.state.sessions() as session:
         user = User(email=str(data.email).lower(), name=data.name.strip(),
@@ -110,7 +110,7 @@ async def signup(data: Signup, request: Request):
 
 @router.post("/login")
 async def login(data: Login, request: Request):
-    request.app.state.login_limit.check(request.client.host)
+    await request.app.state.login_limit.check(request.client.host)
     async with request.app.state.sessions() as session:
         user = await session.scalar(select(User).where(User.email == str(data.email).lower()))
     try:

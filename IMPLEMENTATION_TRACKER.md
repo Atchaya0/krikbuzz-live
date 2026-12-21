@@ -15,3 +15,7 @@ See [ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md) for the complete requirement mappin
 | Competition submission | Not submitted |
 
 Next actions after developer configures eligible free account and key: inspect model availability and quota, run actual Gemini tests, select VM with active zero-spend constraints, publish existing repo and deploy, verify publicly. See [ZERO_COST_DEPLOYMENT.md](ZERO_COST_DEPLOYMENT.md).
+
+## Phase 4 progress
+
+Redis distributed transport and shared rate/quota limits, persisted innings highlights, and Web Push infrastructure are implemented. Local backend and browser results are recorded in TEST_REPORT.md. Real Gemini and actual push delivery depend on account/browser configuration; Azure activation and final competition submission remain pending. Budget remains INR 0.

@@ -11,6 +11,9 @@ import httpx
 from pydantic import BaseModel, ConfigDict, StrictBool
 from sqlalchemy import select
 from .models import AIJob, Delivery, Commentary
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+from uuid import uuid4
 
 
 class Moderation(BaseModel):
@@ -53,12 +56,12 @@ class QuotaGate:
             self.daily = self.commentary_daily = 0
         while self.recent and self.recent[0][0] <= now-60:
             self.recent.popleft()
-        commentary = purpose == "commentary"
+        commentary = purpose != "interactive"
         reserved_rpm = max(1, rpm//4)
         reserved_rpd = max(1, rpd//4)
         if (now < self.cooldown_until or len(self.recent) >= rpm or self.daily >= rpd
                 or (commentary and (self.commentary_daily >= rpd-reserved_rpd
-                    or sum(kind == "commentary" for _, kind in self.recent) >= rpm-reserved_rpm))):
+                    or sum(kind != "interactive" for _, kind in self.recent) >= rpm-reserved_rpm))):
             raise QuotaExceeded("Local AI quota reserved or exhausted")
         self.recent.append((now, purpose))
         self.daily += 1
@@ -75,12 +78,58 @@ def quota_settings():
     return max(1,int(os.getenv("AI_MAX_RPM","10"))), max(1,int(os.getenv("AI_MAX_RPD","100")))
 
 
+SHARED_QUOTA = """
+local t = redis.call('TIME')
+local now = t[1]*1000 + math.floor(t[2]/1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now-60000)
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now-60000)
+local daily = tonumber(redis.call('GET', KEYS[3]) or '0')
+local background = tonumber(redis.call('GET', KEYS[4]) or '0')
+if redis.call('EXISTS', KEYS[5]) == 1 or redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[1]) or daily >= tonumber(ARGV[2]) then return 0 end
+if ARGV[3] == '1' and (redis.call('ZCARD', KEYS[2]) >= tonumber(ARGV[4]) or background >= tonumber(ARGV[5])) then return 0 end
+redis.call('ZADD', KEYS[1], now, ARGV[6]); redis.call('EXPIRE', KEYS[1], 60)
+redis.call('INCR', KEYS[3]); redis.call('EXPIRE', KEYS[3], 172800)
+if ARGV[3] == '1' then
+  redis.call('ZADD', KEYS[2], now, ARGV[6]); redis.call('EXPIRE', KEYS[2], 60)
+  redis.call('INCR', KEYS[4]); redis.call('EXPIRE', KEYS[4], 172800)
+end
+return 1
+"""
+
+
+async def reserve_request(purpose):
+    url = os.getenv("REDIS_URL")
+    if not url:
+        quota.reserve(purpose, *quota_settings())
+        return
+    rpm, rpd = quota_settings()
+    day = datetime.now(ZoneInfo("America/Los_Angeles")).date()
+    prefix = "krikbuzz:ai:"
+    try:
+        async with Redis.from_url(url, socket_connect_timeout=2, socket_timeout=3) as client:
+            allowed = await client.eval(SHARED_QUOTA, 5, prefix+"minute", prefix+"background-minute", prefix+str(day), prefix+str(day)+":background", prefix+"cooldown", rpm, rpd, int(purpose != "interactive"), rpm-max(1,rpm//4), rpd-max(1,rpd//4), uuid4().hex)
+    except RedisError as exc:
+        raise QuotaExceeded("Shared AI quota unavailable") from exc
+    if not allowed:
+        raise QuotaExceeded("Shared AI quota reserved or exhausted")
+
+
+async def provider_cooldown():
+    quota.cool_down()
+    if (url := os.getenv("REDIS_URL")):
+        try:
+            async with Redis.from_url(url, socket_connect_timeout=2, socket_timeout=3) as client:
+                await client.set("krikbuzz:ai:cooldown", "1", ex=60)
+        except RedisError:
+            pass
+
+
 async def structured(prompt, data, schema, *, purpose="interactive"):
     key = os.getenv("AI_API_KEY")
     model = os.getenv("AI_MODEL")
     if not key or not model:
         raise RuntimeError("AI provider not configured")
-    quota.reserve(purpose, *quota_settings())
+    await reserve_request(purpose)
     provider = os.getenv("AI_PROVIDER", "gemini")
     compact_data = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     async with httpx.AsyncClient(timeout=8) as http:
@@ -90,7 +139,7 @@ async def structured(prompt, data, schema, *, purpose="interactive"):
                     "contents":[{"parts":[{"text":compact_data}]}],
                     "generationConfig":{"responseMimeType":"application/json","responseJsonSchema":schema.model_json_schema()}})
             if response.status_code == 429:
-                quota.cool_down()
+                await provider_cooldown()
             response.raise_for_status()
             result = response.json()
             content = result["candidates"][0]["content"]["parts"][0]["text"]
@@ -103,7 +152,7 @@ async def structured(prompt, data, schema, *, purpose="interactive"):
                     "messages":[{"role":"system","content":prompt+" Return JSON matching "+json.dumps(schema.model_json_schema())},
                                 {"role":"user","content":compact_data}], "response_format":{"type":"json_object"}})
             if response.status_code == 429:
-                quota.cool_down()
+                await provider_cooldown()
             response.raise_for_status()
             result = response.json()
             content = result["choices"][0]["message"]["content"]
@@ -130,29 +179,36 @@ def render_commentary(ball, style):
 
 
 async def commentary_worker(app):
-    batch_size = min(64,max(1,int(os.getenv("AI_COMMENTARY_BATCH_SIZE","8"))))
-    batch_wait = min(180,max(0,int(os.getenv("AI_COMMENTARY_WAIT_SECONDS","18"))))
+    batch_size = min(64, max(1, int(os.getenv("AI_COMMENTARY_BATCH_SIZE", "8"))))
+    batch_wait = min(180, max(0, int(os.getenv("AI_COMMENTARY_WAIT_SECONDS", "18"))))
     while not app.state.stop_workers.is_set():
-        async with app.state.sessions() as db:
-            rows = (await db.execute(select(AIJob, Delivery).join(Delivery, Delivery.id == AIJob.delivery_id)
-                .where(AIJob.status == "pending", AIJob.available_at <= datetime.now(timezone.utc))
-                .order_by(AIJob.delivery_id).limit(batch_size))).all()
-        if not rows:
+        updates = await process_commentary(app, batch_size, batch_wait)
+        if updates is None:
             await asyncio.sleep(.5)
             continue
+        for update in updates:
+            await app.state.hub.send(update)
+
+
+async def process_commentary(app, batch_size, batch_wait):
+    async with app.state.sessions() as db:
+        rows = (await db.execute(select(AIJob, Delivery).join(Delivery, Delivery.id == AIJob.delivery_id)
+            .where(AIJob.status == "pending", AIJob.available_at <= datetime.now(timezone.utc))
+            .order_by(AIJob.delivery_id).limit(batch_size).with_for_update(of=AIJob, skip_locked=True))).all()
+        if not rows:
+            return None
         configured = bool(os.getenv("AI_API_KEY") and os.getenv("AI_MODEL"))
         oldest = rows[0][1].created_at
         if oldest.tzinfo is None:
             oldest = oldest.replace(tzinfo=timezone.utc)
         if configured and len(rows) < batch_size and datetime.now(timezone.utc) - oldest < timedelta(seconds=batch_wait):
-            await asyncio.sleep(.5)
-            continue
+            return None
         candidates = {ball.seq: [render_commentary(ball.payload, style)
                       for style in ("brief", "broadcast", "technical")] for _, ball in rows}
         selected = {}
         retry = False
         try:
-            response = await structured("For each sequence return exactly one of its supplied factual lines verbatim. Do not add facts.", {"verified_lines":candidates}, CommentaryBatch, purpose="commentary")
+            response = await structured("For each sequence return exactly one of its supplied factual lines verbatim. Do not add facts.", {"verified_lines": candidates}, CommentaryBatch, purpose="commentary")
             for line in response.lines:
                 if line.seq in candidates and line.commentary in candidates[line.seq]:
                     selected[line.seq] = line.commentary
@@ -163,21 +219,15 @@ async def commentary_worker(app):
         except (RuntimeError, ValueError, KeyError, IndexError, TypeError):
             pass
         updates = []
-        async with app.state.sessions() as db:
-            for original, ball in rows:
-                job = await db.scalar(select(AIJob).where(AIJob.delivery_id == original.delivery_id).with_for_update())
-                if job.status != "pending":
-                    continue
-                job.attempts += 1
-                if retry and job.attempts < 2:
-                    job.available_at = datetime.now(timezone.utc) + timedelta(seconds=10)
-                    continue
-                generated = ball.seq in selected
-                text = selected.get(ball.seq, render_commentary(ball.payload, "technical"))
-                db.add(Commentary(delivery_id=ball.id, text=text, ai_generated=generated))
-                job.status = "complete"
-                updates.append({"type":"commentary","seq":ball.seq,"text":text,"ai_generated":generated})
-            await db.commit()
-        for update in updates:
-            app.state.hub.publish(update)
-
+        for job, ball in rows:
+            job.attempts += 1
+            if retry and job.attempts < 2:
+                job.available_at = datetime.now(timezone.utc) + timedelta(seconds=10)
+                continue
+            generated = ball.seq in selected
+            text = selected.get(ball.seq, render_commentary(ball.payload, "technical"))
+            db.add(Commentary(delivery_id=ball.id, text=text, ai_generated=generated))
+            job.status = "complete"
+            updates.append({"type":"commentary", "seq":ball.seq, "text":text, "ai_generated":generated})
+        await db.commit()
+        return updates

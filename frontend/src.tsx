@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Activity, Radio, MessageCircle, Trophy, Zap, ArrowUpRight, Send, LogIn, ChevronRight, Mic, Volume2} from 'lucide-react';
+import {Activity, Radio, MessageCircle, Trophy, Zap, ArrowUpRight, Send, LogIn, ChevronRight, Mic, Volume2, Bell, BellOff} from 'lucide-react';
 import './style.css';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8000';
@@ -12,6 +12,7 @@ const request = async (path:string, body?:object, token?:string) => {
   return result;
 };
 type Ball = {seq:number;type:string;outcome:string;over:number;runs:number;bowler:string;batter:string;scoreboard:any;commentary?:string;ai_generated?:boolean;timestamp:string};
+type InningsSummary = {cycle:number;innings:number;team:string;lines:string[];ai_generated:boolean};
 type Message = {id:number;name:string;text:string;timestamp:string};
 const CACHE_KEY='krikbuzz-score-v1:'+API;
 function readScore(){
@@ -32,13 +33,17 @@ function App(){
   const recognition=useRef<Recognition|null>(null);
   const [leaders,setLeaders]=useState<any[]>([]), [messages,setMessages]=useState<Message[]>([]);
   const [personal,setPersonal]=useState<any[]>([]);
+  const [summaries,setSummaries]=useState<InningsSummary[]>([]);
+  const [pushKey,setPushKey]=useState<string|null>(null), [subscribed,setSubscribed]=useState(false);
+  const [pushMessage,setPushMessage]=useState('');
+  const pushSupported='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
   const [auth,setAuth]=useState<any>(()=>{try{return JSON.parse(sessionStorage.getItem('krikbuzz-auth')||'null')}catch{return null}});
   const [modal,setModal]=useState(false), [signup,setSignup]=useState(false), [email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState('');
   const [question,setQuestion]=useState(''),[answer,setAnswer]=useState(''),[chat,setChat]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(false),[prediction,setPrediction]=useState('');
   const last=useRef<number>(saved?.seq||0), socket=useRef<WebSocket|null>(null), chatEnd=useRef<HTMLDivElement|null>(null);
   useEffect(()=>{
     let cancelled=false, timer:number|undefined, stale:number|undefined, retry=0;
-    const refresh=()=>{request(MATCH+'/leaderboard').then(r=>setLeaders(r.leaderboard)).catch(()=>{}); request(MATCH+'/chat').then(r=>setMessages(old=>Array.from(new Map([...r.messages,...old].map(m=>[m.id,m])).values()).sort((a:any,b:any)=>a.id-b.id) as Message[])).catch(()=>{})};
+    const refresh=()=>{request(MATCH+'/summaries').then(r=>setSummaries(r.summaries)).catch(()=>{}); request(MATCH+'/leaderboard').then(r=>setLeaders(r.leaderboard)).catch(()=>{}); request(MATCH+'/chat').then(r=>setMessages(old=>Array.from(new Map([...r.messages,...old].map(m=>[m.id,m])).values()).sort((a:any,b:any)=>a.id-b.id) as Message[])).catch(()=>{})};
     const connect=()=>{
       if(cancelled)return;
       if(!navigator.onLine){setStatus('Offline');return}
@@ -55,6 +60,7 @@ function App(){
           last.current=d.seq;setBoard(d.scoreboard);setLastSync(d.timestamp);setBalls(old=>[d,...old].slice(0,80));
         } else if(d.type==='commentary'){setBalls(old=>old.map(b=>b.seq===d.seq?{...b,commentary:d.text,ai_generated:d.ai_generated}:b))}
         else if(d.type==='leaderboard')setLeaders(d.leaderboard);
+        else if(d.type==='summary'){request(MATCH+'/summaries').then(r=>setSummaries(r.summaries)).catch(()=>{})}
         else if(d.type==='chat')setMessages(old=>old.some(m=>m.id===d.id)?old:[...old,d]);
       };
       ws.onclose=()=>{if(socket.current!==ws)return;window.clearTimeout(stale);if(cancelled)return;setStatus(navigator.onLine?'Reconnecting':'Offline');if(navigator.onLine)timer=window.setTimeout(connect,Math.min(15000,500*2**retry++)+Math.random()*350)};
@@ -121,9 +127,30 @@ function App(){
     listener.onend=()=>setListening(false);
     try{listener.start();setListening(true)}catch{setError('Voice input unavailable. Type your question instead.')}
   };
+  useEffect(()=>{
+    if(!pushSupported)return;
+    request('/api/push/config').then(r=>setPushKey(r.public_key)).catch(()=>{});
+    navigator.serviceWorker.getRegistration().then(reg=>reg?.pushManager.getSubscription()).then(sub=>setSubscribed(Boolean(sub))).catch(()=>{});
+  },[pushSupported]);
+  const togglePush=()=>requireAuth(async()=>{
+    if(!subscribed&&Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted')throw new Error('Notification permission is required.');
+    const registration=await navigator.serviceWorker.getRegistration();
+    if(!registration)throw new Error('Refresh the page once to activate notifications.');
+    let sub=await registration.pushManager.getSubscription();
+    if(sub){
+      await request('/api/push/unsubscribe',{endpoint:sub.endpoint},auth.token);
+      await sub.unsubscribe();setSubscribed(false);setPushMessage('Wicket alerts disabled.');return;
+    }
+    if(!pushKey)throw new Error('Wicket notifications are not configured.');
+    const padded=pushKey.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(pushKey.length/4)*4,'=');
+    const key=Uint8Array.from(atob(padded),c=>c.charCodeAt(0));
+    sub=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+    try{await request('/api/push/subscribe',sub.toJSON(),auth.token)}catch(e){await sub.unsubscribe();throw e}
+    setSubscribed(true);setPushMessage('Wicket alerts enabled on this device.');
+  });
   const nav=['Live feed','Scorecard','Predictions','Fan chat','Ask the match'];
   const activePrediction=board&&prediction.startsWith(board.cycle+'-'+board.innings+'-'+nextOver+'-');
-  return <><header><div className="brand"><span className="mark"><Activity size={23}/></span><div>KRIKBUZZ<span>LIVE</span><small>MATCH CENTRE</small></div></div><div className="header-right"><span className={'connection '+(status==='Live'?'online':'')}>● {status}</span><button onClick={()=>auth?(setAuth(null),sessionStorage.removeItem('krikbuzz-auth')):setModal(true)}><LogIn size={16}/>{auth?'Sign out':'Sign in'}</button></div></header>
+  return <><header><div className="brand"><span className="mark"><Activity size={23}/></span><div>KRIKBUZZ<span>LIVE</span><small>MATCH CENTRE</small></div></div><div className="header-right">{auth&&<span className="account-name" title={auth.user.name}>{auth.user.name}</span>}<span className={'connection '+(status==='Live'?'online':'')}>● {status}</span><button onClick={()=>auth?(setAuth(null),sessionStorage.removeItem('krikbuzz-auth')):setModal(true)}><LogIn size={16}/>{auth?'Sign out':'Sign in'}</button></div></header>
   <main><div className="eyeline"><Radio size={15}/> LIVE MATCHES <ChevronRight size={15}/> <span>T20 · Demo league</span></div>
   <section className="hero"><div className="hero-top"><span className="live-tag">{status==='Live'?'● LIVE':'● STALE'}</span><span>SIMULATED T20 · MATCH {board?.cycle||'—'}</span></div>
     {lastSync&&<p className="sync-status">{status==='Live'?'Last delivery':'Cached score · last synchronized'} {new Date(lastSync).toLocaleTimeString()}</p>}
@@ -132,13 +159,14 @@ function App(){
   <nav aria-label="Match navigation">{nav.map(n=><button aria-current={tab===n?'page':undefined} className={tab===n?'active':''} key={n} onClick={()=>setTab(n)}>{n}</button>)}</nav>
   {error&&<div className="notice" role="alert">{error}<button onClick={()=>setError('')}>Dismiss</button></div>}
   <div className="grid" data-tab={tab}><div className="primary">
-    {(tab==='Live feed'||tab==='Scorecard')&&<section className="panel"><h2>At the crease <ArrowUpRight size={17}/></h2>{board?<><table><thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th></tr></thead><tbody>{board.batters.filter((p:any,i:number)=>tab==='Scorecard'||i===board.striker||i===board.non_striker).map((p:any)=><tr key={p.name}><td>{p.name}</td><td>{p.runs}</td><td>{p.balls}</td><td>{p.fours}</td><td>{p.sixes}</td></tr>)}</tbody></table><h3>Bowling</h3><table><thead><tr><th>Bowler</th><th>O</th><th>R</th><th>W</th></tr></thead><tbody>{board.bowlers.filter((p:any)=>tab==='Scorecard'||p.name===board.bowler).map((p:any)=><tr key={p.name}><td>{p.name}</td><td>{Math.floor(p.balls/6)}.{p.balls%6}</td><td>{p.runs}</td><td>{p.wickets}</td></tr>)}</tbody></table></>:<p>Awaiting scorecard.</p>}</section>}
+    {(tab==='Live feed'||tab==='Scorecard')&&<section className="panel"><h2>{tab==='Scorecard'?'Batting scorecard':'At the crease'} <ArrowUpRight size={17}/></h2>{board?<><table><thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th></tr></thead><tbody>{board.batters.filter((p:any,i:number)=>tab==='Scorecard'||i===board.striker||i===board.non_striker).map((p:any)=><tr key={p.name}><td>{p.name}{tab==='Scorecard'&&<small className="batter-status">{p.status}</small>}</td><td>{p.runs}</td><td>{p.balls}</td><td>{p.fours}</td><td>{p.sixes}</td></tr>)}</tbody></table><h3>Bowling</h3><table><thead><tr><th>Bowler</th><th>O</th><th>R</th><th>W</th></tr></thead><tbody>{board.bowlers.filter((p:any)=>tab==='Scorecard'||p.name===board.bowler).map((p:any)=><tr key={p.name}><td>{p.name}</td><td>{Math.floor(p.balls/6)}.{p.balls%6}</td><td>{p.runs}</td><td>{p.wickets}</td></tr>)}</tbody></table></>:<p>Awaiting scorecard.</p>}</section>}
+    {tab==='Scorecard'&&<section className="panel highlights"><h2>Innings highlights</h2>{summaries.length?summaries.map(item=><article key={item.cycle+'-'+item.innings}><div className="summary-heading"><strong>{item.team} | Match {item.cycle}, innings {item.innings}</strong><small>{item.ai_generated?'AI-assisted':'Factual fallback'}</small></div><ul>{item.lines.map((line,i)=><li key={i}>{line}</li>)}</ul></article>):<p>Highlights appear when an innings finishes.</p>}</section>}
     {tab==='Live feed'&&<section className="panel feed"><h2><Zap size={19}/> Ball-by-ball commentary <span className="muted">LATEST FIRST</span></h2>{balls.length===0?<p>Waiting for live events.</p>:balls.map(ball=><article key={ball.seq}><div className="over">{ball.over}<small>OVER</small></div><span className={'ball '+(ball.outcome==='W'?'wicket':ball.outcome==='4'||ball.outcome==='6'?'boundary':'')}>{ball.outcome}</span><div><strong>{ball.bowler} to {ball.batter}</strong><p>{ball.commentary||('Delivery: '+ball.outcome)}</p>{ball.commentary&&<small>{ball.ai_generated?'AI-assisted':'Factual fallback'}</small>}</div><small>#{ball.seq}</small></article>)}</section>}
     {(tab==='Predictions')&&<section className="panel"><h2>Prediction rules</h2><p>Pick the next over's run bucket before its first delivery. Earn 10 points for a correct prediction and 3 points for an adjacent bucket.</p><h3>Your predictions</h3>{personal.length?<table><thead><tr><th>Match / innings / over</th><th>Bucket</th><th>Points</th></tr></thead><tbody>{personal.map(p=><tr key={p.id}><td>{p.cycle} / {p.innings} / {p.over}</td><td>{p.bucket}</td><td>{p.points===null?'Pending':p.points}</td></tr>)}</tbody></table>:<p>{auth?'No predictions yet.':'Sign in to see your prediction history.'}</p>}</section>}
-    {tab==='Fan chat'&&<section className="panel"><h2>Match chat</h2><div className="messages">{messages.map(m=><div key={m.id}><strong>{m.name}</strong><p>{m.text}</p><small>{new Date(m.timestamp).toLocaleTimeString()}</small></div>)}<div ref={chatEnd}/></div><form onSubmit={e=>{e.preventDefault();send()}}><input value={chat} onChange={e=>setChat(e.target.value)} placeholder="Join the conversation" aria-label="Chat message" maxLength={500}/><button disabled={pending||!chat}><Send size={18}/></button></form></section>}
-    {tab==='Ask the match'&&<section className="panel"><h2>Ask the match</h2><p>Ask about the current score, run rate, leading batters or wickets.</p><form onSubmit={e=>{e.preventDefault();ask()}}><input value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Who is the top scorer?" aria-label="Question"/>{VoiceRecognition&&<button type="button" onClick={dictate} aria-label={listening?'Stop voice input':'Start voice input'} aria-pressed={listening}><Mic size={18}/></button>}<button disabled={!question||pending||status==='Offline'}>Ask</button></form>{listening&&<p role="status">Listening…</p>}{answer&&<div><p role="status">{answer}</p>{'speechSynthesis' in window&&<button onClick={()=>{window.speechSynthesis.cancel();window.speechSynthesis.speak(new SpeechSynthesisUtterance(answer))}}><Volume2 size={16}/> Read answer aloud</button>}</div>}</section>}
+    {tab==='Fan chat'&&<section className="panel"><h2>Match chat</h2><div className="messages">{messages.map(m=><div key={m.id}><strong>{m.name}</strong><p>{m.text}</p><small>{new Date(m.timestamp).toLocaleTimeString()}</small></div>)}<div ref={chatEnd}/></div><form onSubmit={e=>{e.preventDefault();send()}}><input value={chat} onChange={e=>setChat(e.target.value)} placeholder="Join the conversation" aria-label="Chat message" maxLength={500}/><button aria-label="Send chat message" disabled={pending||!chat||status!=='Live'}><Send size={18}/></button></form></section>}
+    {tab==='Ask the match'&&<section className="panel"><h2>Ask the match</h2><p>Ask about the current score, run rate, leading batters or wickets.</p><div className="question-suggestions">{['What is the current run rate?','Who is the top scorer?','How many extras?'].map(prompt=><button key={prompt} type="button" onClick={()=>setQuestion(prompt)}>{prompt}</button>)}</div><form onSubmit={e=>{e.preventDefault();ask()}}><input value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Who is the top scorer?" aria-label="Question"/>{VoiceRecognition&&<button type="button" onClick={dictate} aria-label={listening?'Stop voice input':'Start voice input'} aria-pressed={listening}><Mic size={18}/></button>}<button disabled={!question||pending||status==='Offline'}>Ask</button></form>{listening&&<p role="status">Listening…</p>}{answer&&<div><p role="status">{answer}</p>{'speechSynthesis' in window&&<button onClick={()=>{window.speechSynthesis.cancel();window.speechSynthesis.speak(new SpeechSynthesisUtterance(answer))}}><Volume2 size={16}/> Read answer aloud</button>}</div>}</section>}
   </div><aside><section className="panel prediction-panel"><h2><Zap size={18}/> Next over prediction</h2><small className="muted">INNINGS {board?.innings||'—'} · OVER {nextOver}</small><p>How many runs will be scored?</p>{board&&board.status==='live'&&nextOver<=20&&<p className="prediction-window">{board.over_started?((6-board.legal_balls%6)%6||6)+' legal balls until the next over':'Closes on the next delivery'}</p>}<div className="buckets">{['0-5','6-10','11+'].map(b=><button key={b} disabled={!board||nextOver>20||board.status!=='live'||pending||activePrediction||status!=='Live'} onClick={()=>choose(b)}>{b}<small>RUNS</small></button>)}</div><p className="muted">{activePrediction?'Prediction submitted · Pending':auth?'10 pts correct · 3 pts adjacent':'Sign in to submit a prediction'}</p></section>
-  <section className="panel"><h2><Trophy size={18}/> Live leaderboard</h2>{leaders.length?leaders.slice(0,10).map(l=><div className="rank" key={l.user_id}><span>{l.rank}</span><strong>{l.name}{auth?.user?.id===l.user_id?' (you)':''}<small className="leader-accuracy">{l.correct}/{l.predictions} correct · {l.accuracy}%</small></strong><span>{l.points} pts</span></div>):<p className="muted">No scored predictions yet.</p>}{auth&&leaders.findIndex(l=>l.user_id===auth.user.id)>=10&&<p>Your rank: {leaders.find(l=>l.user_id===auth.user.id)?.rank}</p>}</section><section className="panel"><h2><MessageCircle size={18}/> Fan zone</h2><p>Talk cricket with other fans.</p><button className="accent" onClick={()=>setTab('Fan chat')}>Open chat <ChevronRight size={16}/></button></section><section className="panel"><h2><Activity size={18}/> Match intelligence</h2><p>Explore the facts behind the score.</p><button className="accent" onClick={()=>setTab('Ask the match')}>Ask a question <ChevronRight size={16}/></button></section></aside></div></main>
+  <section className="panel"><h2><Trophy size={18}/> Live leaderboard</h2>{leaders.length?leaders.slice(0,10).map(l=><div className="rank" key={l.user_id}><span>{l.rank}</span><strong>{l.name}{auth?.user?.id===l.user_id?' (you)':''}<small className="leader-accuracy">{l.correct}/{l.predictions} correct · {l.accuracy}%</small></strong><span>{l.points} pts</span></div>):<p className="muted">No scored predictions yet.</p>}{auth&&leaders.findIndex(l=>l.user_id===auth.user.id)>=10&&<p>Your rank: {leaders.find(l=>l.user_id===auth.user.id)?.rank}</p>}</section><section className="panel"><h2><Bell size={18}/> Wicket alerts</h2><p>Receive an alert on this device when a wicket falls.</p>{pushSupported&&pushKey?<button className="accent" disabled={pending} onClick={togglePush}>{subscribed?<BellOff size={16}/>:<Bell size={16}/>} {subscribed?'Disable alerts':'Enable alerts'}</button>:<p className="muted">{pushSupported?'Alerts are currently unavailable.':'This browser does not support push notifications.'}</p>}{pushMessage&&<p role="status">{pushMessage}</p>}</section><section className="panel"><h2><MessageCircle size={18}/> Fan zone</h2><p>Talk cricket with other fans.</p><button className="accent" onClick={()=>setTab('Fan chat')}>Open chat <ChevronRight size={16}/></button></section><section className="panel"><h2><Activity size={18}/> Match intelligence</h2><p>Explore the facts behind the score.</p><button className="accent" onClick={()=>setTab('Ask the match')}>Ask a question <ChevronRight size={16}/></button></section></aside></div></main>
   {modal&&<div className="overlay" onClick={()=>setModal(false)}><section role="dialog" aria-modal="true" aria-label="Sign in" className="dialog" onClick={e=>e.stopPropagation()}><h2>{signup?'Create your fan account':'Welcome back'} <button onClick={()=>setModal(false)} aria-label="Close">×</button></h2><form onSubmit={e=>{e.preventDefault();sign()}}>{signup&&<input autoFocus placeholder="Name" aria-label="Name" value={name} onChange={e=>setName(e.target.value)} required/>}<input autoFocus={!signup} type="email" placeholder="Email" aria-label="Email" value={email} onChange={e=>setEmail(e.target.value)} required/><input type="password" placeholder="Password" aria-label="Password" value={password} onChange={e=>setPassword(e.target.value)} required/><button className="accent" disabled={pending}>{signup?'Sign up':'Sign in'}</button></form>{error&&<p role="alert">{error}</p>}<button onClick={()=>setSignup(!signup)}>{signup?'Already registered? Sign in':'New here? Create account'}</button></section></div>}</>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

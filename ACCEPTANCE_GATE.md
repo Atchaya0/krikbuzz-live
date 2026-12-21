@@ -25,3 +25,19 @@ This gate distinguishes actual local evidence from live public verification. All
 | Bonus Wicket Web Push | NOT IMPLEMENTED | No real push subscription or VAPID flow | Remaining optional work |
 
 **No requirements are LIVE VERIFIED.** Budget is ₹0. The exact external blockers are a confirmed free-tier Gemini key/model quota and eligible free VM account plus hostname. No claim of submission-ready status is made.
+
+## Phase 4 update
+
+| Area | Status | Local evidence / remaining work |
+|---|---|---|
+| Real Gemini | BLOCKED | Existing REST structured integration, quota controls and added optional one-call generation check. Awaiting a confirmed Free Tier key/model and quota. |
+| G1 Redis distributed scaling | LOCALLY VERIFIED | Actual Redis Streams, shared request limits, two independent Uvicorn instances, common PostgreSQL. Eight identical consecutive live events across TCP WebSockets; sustained multi-instance and public load remain pending. |
+| G2 innings highlights | LOCALLY VERIFIED | Persisted complete-innings summaries, validated model selection with fixture, labelled factual fallback, public REST endpoint and Scorecard panel. Real AI selection pending. |
+| Wicket Web Push | IMPLEMENTED / PARTIALLY VERIFIED | VAPID key generation, authenticated subscription storage, durable event queue, encrypted request fixture, service worker and alert toggle. Actual browser permission and push-service delivery pending. |
+| UI | LOCALLY VERIFIED | Existing production browser workflow passed, improved scorecard, question suggestions, account identity and alert controls. |
+| Public deployment | BLOCKED | Azure for Students activation and spending-limit confirmation pending. |
+| Competition submission | AWAITING DEVELOPER APPROVAL | No submission performed. |
+
+Additional expenditure remains INR 0. The above changes supersede the individual Phase 3 statuses for G1, G2 and Web Push; actual external-provider and public hosting verification still remain open.
+
+The short two-instance TCP load run verified 400/400 deliveries for 50 clients with ten reconnects, max live latency 55.24ms. The browser notification fixture added a third passing browser workflow. Actual delivery to a device and sustained public testing remain pending.

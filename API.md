@@ -22,3 +22,11 @@ Prediction buckets are 0–5, 6–10, 11+. Adjacent buckets earn 3 points; equal
 Phase 2 additions: POST prediction accepts optional cycle to reject stale submissions across match cycles. GET /api/matches/demo/predictions with Bearer authentication returns the user's latest 100 predictions, including cycle, innings, over, bucket, points and pending/scored status. WebSocket replayed ball events include replay=true; a negative/future cursor or unauthorized Origin is rejected.
 
 Phase 3 API: GET /api/ready reports {"status":"ready","seq":N} only when the simulator has a recent committed delivery and database is reachable; stale simulator/database returns 503. GET /api/health stays exactly {"status":"ok"}.
+
+## Phase 4 endpoints
+
+- `GET /api/matches/{match_id}/summaries` returns up to ten completed innings with `cycle`, `innings`, `team`, `lines` and `ai_generated`. Existing public access and match validation apply. A WebSocket `summary` message tells clients to reload the list.
+- `GET /api/push/config` returns `{ "public_key": "..." }` (or null when disabled). This is the public VAPID application-server key.
+- `POST /api/push/subscribe` requires the bearer token and a browser PushSubscription JSON containing `endpoint` and `keys` (`p256dh` and `auth`). Returns 201 with `{ "subscribed": true }`; unsupported endpoint/key returns 422, unavailable credentials return 503, conflicts/limits return 409.
+- `POST /api/push/unsubscribe` requires the bearer token and `{ "endpoint": "..." }`. Deletes only the authenticated user's subscription and returns `{ "subscribed": false }`.
+- Push payloads contain `title`, `body` and a delivery-specific `tag`. They represent committed wicket deliveries and expire after two minutes.

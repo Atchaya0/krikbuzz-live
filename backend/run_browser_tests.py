@@ -35,6 +35,10 @@ def main():
     env["DATABASE_URL"] = "sqlite+aiosqlite:///"+(local / f"browser-{uuid4().hex}.db").as_posix()
     env["CORS_ORIGINS"]="http://localhost:5173"
     env["EXTERNAL_TEST_SERVERS"]="1"
+    env["REDIS_URL"]=""
+    env["VAPID_PUBLIC_KEY"]=""
+    if env.get("RUN_LIVE_AI") != "1":
+        env["AI_API_KEY"]=""
     subprocess.run([sys.executable,"-m","alembic","upgrade","head"],cwd=BACKEND,env=env,check=True)
     processes=[]
     try:

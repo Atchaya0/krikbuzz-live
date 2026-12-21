@@ -26,6 +26,7 @@ test('responsive live views, navigation, auth, prediction, ask and reconnection'
   await expect(page.getByText('Prediction submitted')).toBeVisible();
   await page.getByRole('button',{name:'Scorecard'}).click();
   await expect(page.getByRole('heading',{name:'Bowling'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Innings highlights'})).toBeVisible();
   await page.getByRole('button',{name:'Ask the match',exact:true}).click();
   await page.getByRole('textbox',{name:'Question'}).fill('What is the current run rate?');
   await page.getByRole('button',{name:'Ask',exact:true}).click();
@@ -106,4 +107,42 @@ test('voice controls and text fallback with browser API fixture',async ({page})=
   await page.getByRole('textbox',{name:'Question'}).fill('How many extras?');
   await page.getByRole('button',{name:'Ask',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('extras');
+});
+
+
+test('wicket alert subscription and service worker notification fixture',async ({page,context})=>{
+  await page.addInitScript(()=>{
+    let subscribed=false;
+    const endpoint='https://fcm.googleapis.com/fcm/send/browser-fixture';
+    const subscription={endpoint,toJSON:()=>({endpoint,keys:{p256dh:'fixture',auth:'fixture'}}),unsubscribe:async()=>{subscribed=false;return true}};
+    Object.defineProperty(PushManager.prototype,'getSubscription',{value:async()=>subscribed?subscription:null,configurable:true});
+    Object.defineProperty(PushManager.prototype,'subscribe',{value:async()=>{subscribed=true;return subscription},configurable:true});
+    Object.defineProperty(Notification,'requestPermission',{value:async()=>'granted',configurable:true});
+  });
+  const calls:string[]=[];
+  await page.route('**/api/push/config',route=>route.fulfill({json:{public_key:'BA'}}));
+  await page.route('**/api/push/subscribe',route=>{calls.push('subscribe');return route.fulfill({status:201,json:{subscribed:true}})});
+  await page.route('**/api/push/unsubscribe',route=>{calls.push('unsubscribe');return route.fulfill({json:{subscribed:false}})});
+  await page.goto('/');
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready});
+  await expect(page.getByRole('heading',{name:'Wicket alerts'})).toBeVisible();
+  await page.getByRole('button',{name:'Sign in'}).click();
+  await page.getByRole('button',{name:'New here? Create account'}).click();
+  await page.getByRole('textbox',{name:'Name'}).fill('Push Fixture Fan');
+  await page.getByRole('textbox',{name:'Email'}).fill('push'+Date.now()+'@example.com');
+  await page.getByLabel('Password').fill('SecurePassword1234');
+  await page.getByRole('button',{name:'Sign up'}).click();
+  await page.getByRole('button',{name:'Enable alerts'}).click();
+  await expect(page.getByText('Wicket alerts enabled on this device.')).toBeVisible();
+  await page.getByRole('button',{name:'Disable alerts'}).click();
+  await expect(page.getByText('Wicket alerts disabled.')).toBeVisible();
+  expect(calls).toEqual(['subscribe','unsubscribe']);
+  const worker=context.serviceWorkers()[0];
+  await worker.evaluate(async()=>{
+    const sw=self as unknown as ServiceWorkerGlobalScope;
+    const observed:unknown[]=[];
+    Object.defineProperty(sw.registration,'showNotification',{value:async (...args:unknown[])=>{observed.push(args)},configurable:true});
+    sw.dispatchEvent(new PushEvent('push',{data:JSON.stringify({title:'Wicket!',body:'Fixture wicket',tag:'wicket-1'})}));
+    if(JSON.stringify(observed)!==JSON.stringify([['Wicket!',{body:'Fixture wicket',tag:'wicket-1',icon:'/icon-192.png',badge:'/icon-192.png'}]]))throw new Error('Expected service worker notification was not displayed');
+  });
 });

@@ -62,3 +62,34 @@ The project now has a nominal 2.5-second delivery schedule, deadline-based simul
 
 Use `backend/inspect_gemini.py` after configuring the ignored AI_API_KEY to list provider model availability. For mixed PostgreSQL load, install backend requirements, use a fresh migrated TEST_DATABASE_URL and run `python tests/load_mixed.py` from backend. Set MIXED_FIXTURE_AI=1 strictly for a synthetic benchmark; omit to invoke the real configured provider. This tool can consume API quota.
 
+
+## Phase 4 local development
+
+The optional `REDIS_URL` enables Redis Streams fan-out across backend processes, shared auth/chat/ask limits and a shared AI request budget. PostgreSQL remains the durable source for sequence replay, scoreboards, chat, predictions and highlights. Both Compose files now include an internal Redis service with append-only persistence. For local Windows development, a dedicated Redis container can be started without publishing it to the LAN:
+
+```powershell
+docker run -d --name krikbuzz-live-review-redis -p 127.0.0.1:56379:6379 -v krikbuzz-live-review-redis:/data redis:7-alpine redis-server --appendonly yes
+$env:REDIS_URL='redis://127.0.0.1:56379/0'
+```
+
+Set the same `DATABASE_URL`, `REDIS_URL`, JWT secret and origins in each backend instance. Apply `alembic upgrade head` first. The frontend can continue to use port 8000 while an additional independent backend uses port 8001. Redis is optional for single-instance development. Keep it internal to the application network in public deployments.
+
+### Gemini (strict zero-cost)
+
+1. Sign in at [Google AI Studio API keys](https://aistudio.google.com/api-keys). Choose a project with Free Tier access; keep Cloud Billing disabled.
+2. Create an API key and save it only in root `.env` as `AI_API_KEY`. Keep the key private. Confirm the selected model has nonzero free-tier request quotas in the [rate limits dashboard](https://aistudio.google.com/rate-limit).
+3. Set `AI_MODEL` to the confirmed model ID and set `AI_MAX_RPM` and `AI_MAX_RPD` no higher than the actual available limits. The default background gate reserves approximately 25% of capacity for interactive requests.
+4. From `backend`, run `python inspect_gemini.py` to list supported models. After confirming Free Tier access, run `python inspect_gemini.py --generate` for one structured request. Both calls avoid printing credentials. The generation check is required before claiming real generation access.
+5. With enough free quota remaining, enable `RUN_LIVE_AI=1` and run `python -m pytest -q tests/test_real_ai.py`. The real browser chat test is also gated. Restart backend processes with the verified configuration. Monitor actual Google project limits and usage independently of application counters.
+
+If Free Tier access is unavailable or the model reports zero quota, keep the app in factual-fallback mode. The benchmark fixtures do not establish real provider coverage.
+
+### Innings highlights and wicket alerts
+
+Completed innings highlights appear in Scorecard. The background worker selects grounded facts from the final persisted scoreboard, validates the model's selection, saves the highlights and broadcasts an update. Factual fallback remains visible if a provider is unavailable. The newest ten innings are returned by `/api/matches/demo/summaries`.
+
+Web Push needs stable VAPID keys. Run `python backend/setup_vapid.py --subject mailto:your-contact@example.com` from the root once (or add `--deployment` for `deploy/.env`). Use your actual contact for public deployment. Restart the backend, sign in, and click **Enable alerts** on the Wicket alerts card. Grant browser notification permission; alerts are sent when a wicket is committed. **Disable alerts** removes the browser subscription. Localhost or HTTPS is required for service workers. Browser and OS notification support also apply. VAPID credentials stay in ignored environment files.
+
+### Phase 4 verification
+
+`TEST_DATABASE_URL` must point to a freshly migrated dedicated PostgreSQL database. `TEST_REDIS_URL` must point to an isolated Redis test database, separate from the running application's Redis database. Run `python -m pytest -q tests -rs` from `backend`. The live provider tests remain opt-in. See TEST_REPORT.md for recorded evidence.

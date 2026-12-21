@@ -15,6 +15,9 @@ from .live import Hub, router as live_router, seed, simulator
 from .predictions import router as predictions_router
 from .engagement import router as engagement_router
 from .ai import commentary_worker
+from .distributed import Distributed, SharedLimit
+from .summaries import router as summary_router, summary_worker
+from .push import router as push_router, push_worker
 
 
 async def supervise(worker, app):
@@ -36,17 +39,29 @@ def create_app(settings: Settings, *, initialize_schema=False, start_workers=Tru
                 connection.execute("PRAGMA foreign_keys=ON")
                 connection.execute("PRAGMA journal_mode=WAL")
         app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
+        distributed = Distributed(settings.redis_url) if settings.redis_url else None
         try:
             if initialize_schema:
                 async with engine.begin() as conn:
                     await conn.run_sync(Base.metadata.create_all)
             app.state.dummy_hash = await asyncio.to_thread(hasher.hash, "unused-credential")
-            await bootstrap_admin(app)
             app.state.hub = Hub()
             app.state.stop_workers = asyncio.Event()
-            await seed(app)
+            if distributed:
+                await distributed.start()
+                app.state.hub.distributed = distributed
+                for name, count, seconds in (("signup",10,60),("login",10,60),("chat",5,10),("ask",10,60)):
+                    setattr(app.state, name+"_limit", SharedLimit(distributed.redis,name,count,seconds))
+                async with distributed.redis.lock("krikbuzz:startup", timeout=60, blocking_timeout=60):
+                    await bootstrap_admin(app)
+                    await seed(app)
+            else:
+                await bootstrap_admin(app)
+                await seed(app)
             tasks = [asyncio.create_task(supervise(worker, app))
-                     for worker in (simulator, commentary_worker)] if start_workers else []
+                     for worker in (simulator, commentary_worker, summary_worker, push_worker)] if start_workers else []
+            if distributed:
+                tasks.append(asyncio.create_task(distributed.listen(app)))
             try:
                 yield
             finally:
@@ -56,6 +71,8 @@ def create_app(settings: Settings, *, initialize_schema=False, start_workers=Tru
                 except asyncio.TimeoutError:
                     logging.getLogger(__name__).warning("Worker shutdown exceeded deadline")
         finally:
+            if distributed:
+                await distributed.redis.aclose()
             await engine.dispose()
 
     app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
@@ -70,6 +87,8 @@ def create_app(settings: Settings, *, initialize_schema=False, start_workers=Tru
     app.include_router(live_router)
     app.include_router(predictions_router)
     app.include_router(engagement_router)
+    app.include_router(summary_router)
+    app.include_router(push_router)
 
     @app.get("/api/health")
     async def health():
@@ -78,6 +97,8 @@ def create_app(settings: Settings, *, initialize_schema=False, start_workers=Tru
     @app.get("/api/ready")
     async def ready():
         try:
+            if app.state.hub.distributed:
+                await app.state.hub.distributed.redis.ping()
             async with app.state.sessions() as db:
                 state = await db.get(MatchState, "demo")
             due = state.next_delivery
