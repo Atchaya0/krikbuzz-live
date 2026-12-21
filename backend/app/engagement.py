@@ -1,0 +1,84 @@
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+import httpx
+from sqlalchemy import select
+from .auth import current_user
+from .live import require_match
+from .models import ChatMessage, User, MatchState
+from .ai import moderate
+from .cricket import scoreboard
+
+router = APIRouter()
+
+class ChatInput(BaseModel):
+    text: str = Field(min_length=1,max_length=500)
+
+class AskInput(BaseModel):
+    question: str = Field(min_length=1,max_length=500)
+
+def message_payload(message, user):
+    return {"type":"chat","id":message.id,"name":user.name,"text":message.text,"timestamp":message.created_at.isoformat()}
+
+@router.post("/api/matches/{match_id}/chat", status_code=201)
+async def chat(match_id: str, data: ChatInput, request: Request, user=Depends(current_user)):
+    require_match(match_id)
+    request.app.state.chat_limit.check(user.id)
+    text = data.text.strip()
+    if not text:
+        raise HTTPException(422,"Message is empty")
+    try:
+        verdict = await moderate(text)
+    except (RuntimeError, ValueError, httpx.HTTPError, KeyError, IndexError):
+        raise HTTPException(503,"Moderation unavailable. Please retry.")
+    if not verdict.allowed:
+        raise HTTPException(422,"Message rejected by moderation")
+    async with request.app.state.sessions() as db:
+        message = ChatMessage(match_id=match_id, user_id=user.id, text=text)
+        db.add(message)
+        await db.commit()
+        payload = message_payload(message,user)
+    request.app.state.hub.publish(payload)
+    return payload
+
+@router.get("/api/matches/{match_id}/chat")
+async def history(match_id: str, request: Request):
+    require_match(match_id)
+    async with request.app.state.sessions() as db:
+        rows = (await db.execute(select(ChatMessage,User).join(User,User.id==ChatMessage.user_id)
+                  .where(ChatMessage.match_id==match_id).order_by(ChatMessage.id.desc()).limit(100))).all()
+        return {"messages":[message_payload(message,user) for message,user in reversed(rows)]}
+
+def answer_question(question, state):
+    q = question.lower()
+    if not state:
+        return "No deliveries have been recorded yet."
+    score = scoreboard(state)
+    if "top scorer" in q or "most runs" in q:
+        p = max(state["batters"],key=lambda p:p["runs"])
+        return f'{p["name"]} leads the current innings with {p["runs"]} runs.'
+    if "most wickets" in q:
+        p = max(state["bowlers"],key=lambda p:p["wickets"])
+        return f'{p["name"]} has {p["wickets"]} wickets in the current innings.'
+    if "run rate" in q:
+        return f'Current run rate: {score["run_rate"]:.2f} runs per over.'
+    if "needed" in q or "to win" in q:
+        return f'{score["runs_needed"]} runs needed to win.' if score["target"] else "The first innings has no chase target yet."
+    if "boundaries" in q:
+        fours = sum(p["fours"] for p in state["batters"])
+        sixes = sum(p["sixes"] for p in state["batters"])
+        return f'{fours+sixes} boundaries in this innings ({fours} fours and {sixes} sixes).'
+    if "strike rate" in q:
+        batters = [p for p in state["batters"] if p["balls"]]
+        if batters:
+            p = max(batters,key=lambda p:p["runs"]/p["balls"])
+            return f'{p["name"]} has the highest strike rate: {100*p["runs"]/p["balls"]:.2f}.'
+    if "summarize" in q or "score" in q:
+        return f'{state["batting_team"]} are {state["runs"]}/{state["wickets"]} after {score["overs"]} overs.'
+    return "The available match data cannot answer that question."
+
+@router.post("/api/matches/{match_id}/ask")
+async def ask(match_id: str, data: AskInput, request: Request):
+    require_match(match_id)
+    async with request.app.state.sessions() as db:
+        state = await db.get(MatchState, match_id)
+        return {"answer":answer_question(data.question,state.snapshot),"seq":state.seq}
