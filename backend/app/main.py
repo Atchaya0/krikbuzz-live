@@ -9,6 +9,10 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from .auth import router, bootstrap_admin, SlidingLimit, hasher
 from .config import Settings
 from .models import Base
+from .live import Hub, router as live_router, seed, simulator
+from .predictions import router as predictions_router
+from .engagement import router as engagement_router
+from .ai import commentary_worker
 
 
 def create_app(settings: Settings, *, initialize_schema=False):
@@ -26,17 +30,30 @@ def create_app(settings: Settings, *, initialize_schema=False):
                     await conn.run_sync(Base.metadata.create_all)
             app.state.dummy_hash = await asyncio.to_thread(hasher.hash, "unused-credential")
             await bootstrap_admin(app)
-            yield
+            app.state.hub = Hub()
+            await seed(app)
+            task = asyncio.create_task(simulator(app))
+            worker = asyncio.create_task(commentary_worker(app))
+            try:
+                yield
+            finally:
+                task.cancel()
+                worker.cancel()
+                await asyncio.gather(task, worker, return_exceptions=True)
         finally:
             await engine.dispose()
 
     app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
     app.state.settings = settings
     app.state.signup_limit = SlidingLimit(10, 60)
+    app.state.chat_limit = SlidingLimit(5, 10)
     app.state.login_limit = SlidingLimit(10, 60)
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.origins),
                        allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
     app.include_router(router)
+    app.include_router(live_router)
+    app.include_router(predictions_router)
+    app.include_router(engagement_router)
 
     @app.get("/api/health")
     async def health():
@@ -47,3 +64,6 @@ def create_app(settings: Settings, *, initialize_schema=False):
 
 def factory():
     return create_app(Settings.from_env())
+
+
+
