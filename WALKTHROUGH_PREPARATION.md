@@ -79,3 +79,49 @@ Corrections to earlier Q&A: socket replay is now paged, replayed events carry a 
 
 V3 isolated sustained benchmark passed both the one-second live threshold and three-second cadence threshold (max live 149.637ms, max interval 2.842s). Preserve V2 as evidence of the sensitivity to concurrent host workloads.
 
+
+## Phase 3 code-reading roadmap
+
+| Module | File/function | Student explanation and exercise |
+|---|---|---|
+| Startup | app/main.py:create_app, lifespan, supervise | Build the async DB engine and session factory. Migrate before start, seed demo, bootstrap admin, start supervised simulator and AI worker, then gracefully stop on shutdown. Trace one startup error and recovery. |
+| Auth | app/auth.py:signup, login, issue_token, decode_token, current_user, admin_user | Argon2 hashes passwords and JWT contains a signed/expiring user identifier. The DB determines role; test a tampered token and fan simulation request. |
+| Schema | app/models.py:MatchState, Delivery, Prediction, PredictionScore, AIJob | Identify unique constraints and foreign keys. One persistent sequence spans cycles. Find the Alembic migration creating each. |
+| Cricket | app/cricket.py:deliver, scoreboard | Walk through six legal balls including a wide, a no-ball, a wicket and strike change. Calculate CRR from legal balls. |
+| Schedule | app/live.py:turn, simulator | Compare timezone-aware persisted deadline, acquire row lock, calculate event, commit and publish. Scheduler now sleeps until next 2.5s deadline instead of repeatedly querying every 0.1s. |
+| WebSocket hub | app/live.py:Hub.publish, websocket | Serialize each ball once. Bounded queues prevent a slow client from blocking simulator. Origin and future cursor validated. |
+| Replay | app/live.py:replay, websocket | Register queue under same hub lock as turn, read snapshot boundary and send paged committed events through that boundary, then drain live queue. Browser reconnects with last processed seq. |
+| Predictions | app/predictions.py:submit | Derive eligible over, lock MatchState in DB, reject duplicates and invalid timing. An illegal first ball locks its over; cycle precondition avoids stale submissions. |
+| Leaderboard | app/predictions.py:score_predictions, ranks | Determine bucket; correct 10, adjacent 3, distant 0. Unique score per prediction makes scoring idempotent. Aggregate ranks after commit. |
+| AI commentary | app/ai.py:commentary_worker, structured, render_commentary, QuotaGate | Persist job with delivery, batch separately; exact candidate per sequence validated. Quota reserves interactive calls and provider errors produce labelled factual fallback. |
+| Grounded Q&A | app/engagement.py:ask, answer_question; app/ai.py:QuestionTool | Model may select allowlisted tool, numerical answer comes from stored facts; unknown queries refused. |
+| Moderation | app/engagement.py:chat; app/ai.py:moderate | Authenticate, rate limit, request strict bool moderation; reject or persist and broadcast. Fail closed if unavailable. |
+| Redis scaling | app/live.py:Hub; app/auth.py:SlidingLimit | Current implementation uses in-process fan-out and local rate limits; explain how a future Redis pub/sub and shared quota pipeline would cooperate with PostgreSQL history. G1 is not implemented or verified. |
+| Deployment | deploy/compose.vm.yml, Caddyfile, start.sh, check.sh | PostgreSQL persistent volume, FastAPI and Caddy private Compose network, automatic HTTPS/WSS, Vercel frontend, explicit no-spend account prerequisites. |
+| Failure handling | app/main.py:supervise, ready; app/live.py:simulator; app/ai.py:QuotaGate | Worker restarts with sanitized type logging, transactional DB state survives restart, health/readiness endpoint surfaces stale simulator, reconnect replays missing events. |
+
+## Mock walkthrough A — correctness (20 minutes)
+
+- 0–3: Start at lifespan. Which operations must complete before readiness? What is the difference between health and ready?
+- 3–6: Show token generation and verification. Why is the user's role looked up after JWT validation? Why reject a huge subject even if signed? Follow-up: how would a revocation policy work?
+- 6–10: Trace a wide then six legal balls through deliver and scoreboard. Show transaction boundary, persisted due time and SQL constraint ensuring unique sequence.
+- 10–15: Draw the replay/live race. When a socket joins, why is the replay boundary read under the same lock as queue registration? Follow-up: what if it sends a future cursor or misses an event?
+- 15–18: Demonstrate illegal ball prediction locking and concurrent submissions. Explain PostgreSQL row-lock behavior and unique constraint even across app instances.
+- 18–20: Show actual PostgreSQL test and mixed benchmark evidence. Acknowledge synthetic AI fixture, pending real provider and hosted measurements.
+
+## Mock walkthrough B — AI and product (20 minutes)
+
+- 0–5: Explain AIJob persistence and why the delivery broadcast precedes model calls. Show batching and exact per-sequence validation. Follow-up: how is the player identity protected from hallucination?
+- 5–9: Describe free-tier request math at 2.5s cadence. At 100 RPD with 25% interactive reserve, how many eight-ball batches are available? Why does consumer AI Pro not imply API capacity?
+- 9–12: Walk through structured model responses, strict moderation bool, provider timeout/429/cooldown and fallback. Follow-up: what happens if moderation fails or the model returns an unrecognized tool?
+- 12–16: Demonstrate user-visible prediction timing, leaderboard, assistant and live score states. Explain what is cached locally and why only public score data is cached.
+- 16–20: Compare deterministic answers with LLM selection and show actual tests. Be explicit that real Gemini and voice/microphone permission tests are separate from fixture tests.
+
+## Mock walkthrough C — deployment and scaling (20 minutes)
+
+- 0–4: Explain the zero-cost Azure student/Oracle alternatives and why free Render sleep/expiry breaks the specification. Describe Caddy TLS and Vercel environment URL.
+- 4–8: Trace the database volume, restart recovery, readiness endpoint and same-origin/allowed-origin route boundaries. Follow-up: how do you rotate a secret without exposing it?
+- 8–12: Explain one-time JSON serialization, bounded queue behavior and the measured 5,000-event mixed workload. Identify CPU/memory scope includes both server and load clients.
+- 12–16: Describe where 100,000 fans would strain sockets, egress and database replay. Explain Redis pub/sub's transient nature and PostgreSQL's durable role. G1 remains gated; do not claim cross-instance fan-out.
+- 16–20: Walk through acceptance gate and actual audit evidence. Explain remaining external account and AI quota constraints without presenting speculative capacity as verified.
+

@@ -1,0 +1,10 @@
+{$PUBLIC_HOST} {
+    encode gzip zstd
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+        -Server
+    }
+    reverse_proxy backend:8000
+}
