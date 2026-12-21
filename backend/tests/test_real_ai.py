@@ -44,7 +44,9 @@ async def test_real_commentary_and_ask():
     assert result.tool=="unsupported"
 
 @pytest.mark.asyncio
-async def test_real_background_commentary(tmp_path):
+async def test_real_background_commentary(tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_COMMENTARY_BATCH_SIZE","4")
+    monkeypatch.setenv("AI_COMMENTARY_WAIT_SECONDS","0")
     settings=Settings("sqlite+aiosqlite:///"+(tmp_path/"provider.db").as_posix(),secrets.token_urlsafe(40),("http://localhost:5173",))
     app=create_app(settings,initialize_schema=True)
     async with app.router.lifespan_context(app):

@@ -2,8 +2,11 @@ import asyncio
 import json
 import logging
 import os
+from collections import deque
 from datetime import datetime, timedelta, timezone
+from time import monotonic
 from typing import Literal
+from zoneinfo import ZoneInfo
 import httpx
 from pydantic import BaseModel, ConfigDict, StrictBool
 from sqlalchemy import select
@@ -28,18 +31,66 @@ class QuestionTool(BaseModel):
     tool: Literal["top scorer", "most wickets", "run rate", "required run rate", "extras", "runs needed", "boundaries", "strike rate", "summarize", "last over", "unsupported"]
 
 
-async def structured(prompt, data, schema):
+class QuotaExceeded(RuntimeError):
+    pass
+
+
+class QuotaGate:
+    """Local request budget with reserved interactive capacity, independent of vendor limits."""
+
+    def __init__(self):
+        self.day = None
+        self.daily = 0
+        self.commentary_daily = 0
+        self.recent = deque()
+        self.cooldown_until = 0.0
+
+    def reserve(self, purpose, rpm, rpd, *, now=None, day=None):
+        now = monotonic() if now is None else now
+        day = datetime.now(ZoneInfo("America/Los_Angeles")).date() if day is None else day
+        if day != self.day:
+            self.day = day
+            self.daily = self.commentary_daily = 0
+        while self.recent and self.recent[0][0] <= now-60:
+            self.recent.popleft()
+        commentary = purpose == "commentary"
+        reserved_rpm = max(1, rpm//4)
+        reserved_rpd = max(1, rpd//4)
+        if (now < self.cooldown_until or len(self.recent) >= rpm or self.daily >= rpd
+                or (commentary and (self.commentary_daily >= rpd-reserved_rpd
+                    or sum(kind == "commentary" for _, kind in self.recent) >= rpm-reserved_rpm))):
+            raise QuotaExceeded("Local AI quota reserved or exhausted")
+        self.recent.append((now, purpose))
+        self.daily += 1
+        self.commentary_daily += int(commentary)
+
+    def cool_down(self, seconds=60):
+        self.cooldown_until = max(self.cooldown_until, monotonic()+seconds)
+
+
+quota = QuotaGate()
+
+
+def quota_settings():
+    return max(1,int(os.getenv("AI_MAX_RPM","10"))), max(1,int(os.getenv("AI_MAX_RPD","100")))
+
+
+async def structured(prompt, data, schema, *, purpose="interactive"):
     key = os.getenv("AI_API_KEY")
     model = os.getenv("AI_MODEL")
     if not key or not model:
         raise RuntimeError("AI provider not configured")
+    quota.reserve(purpose, *quota_settings())
     provider = os.getenv("AI_PROVIDER", "gemini")
+    compact_data = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     async with httpx.AsyncClient(timeout=8) as http:
         if provider == "gemini":
             response = await http.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 headers={"x-goog-api-key":key}, json={"systemInstruction":{"parts":[{"text":prompt}]},
-                    "contents":[{"parts":[{"text":json.dumps(data)}]}],
+                    "contents":[{"parts":[{"text":compact_data}]}],
                     "generationConfig":{"responseMimeType":"application/json","responseJsonSchema":schema.model_json_schema()}})
+            if response.status_code == 429:
+                quota.cool_down()
             response.raise_for_status()
             result = response.json()
             content = result["candidates"][0]["content"]["parts"][0]["text"]
@@ -50,7 +101,9 @@ async def structured(prompt, data, schema):
             response = await http.post("https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization":"Bearer "+key}, json={"model":model,
                     "messages":[{"role":"system","content":prompt+" Return JSON matching "+json.dumps(schema.model_json_schema())},
-                                {"role":"user","content":json.dumps(data)}], "response_format":{"type":"json_object"}})
+                                {"role":"user","content":compact_data}], "response_format":{"type":"json_object"}})
+            if response.status_code == 429:
+                quota.cool_down()
             response.raise_for_status()
             result = response.json()
             content = result["choices"][0]["message"]["content"]
@@ -77,11 +130,13 @@ def render_commentary(ball, style):
 
 
 async def commentary_worker(app):
+    batch_size = min(64,max(1,int(os.getenv("AI_COMMENTARY_BATCH_SIZE","8"))))
+    batch_wait = min(180,max(0,int(os.getenv("AI_COMMENTARY_WAIT_SECONDS","18"))))
     while not app.state.stop_workers.is_set():
         async with app.state.sessions() as db:
             rows = (await db.execute(select(AIJob, Delivery).join(Delivery, Delivery.id == AIJob.delivery_id)
                 .where(AIJob.status == "pending", AIJob.available_at <= datetime.now(timezone.utc))
-                .order_by(AIJob.delivery_id).limit(4))).all()
+                .order_by(AIJob.delivery_id).limit(batch_size))).all()
         if not rows:
             await asyncio.sleep(.5)
             continue
@@ -89,7 +144,7 @@ async def commentary_worker(app):
         oldest = rows[0][1].created_at
         if oldest.tzinfo is None:
             oldest = oldest.replace(tzinfo=timezone.utc)
-        if configured and len(rows) < 4 and datetime.now(timezone.utc) - oldest < timedelta(seconds=9):
+        if configured and len(rows) < batch_size and datetime.now(timezone.utc) - oldest < timedelta(seconds=batch_wait):
             await asyncio.sleep(.5)
             continue
         candidates = {ball.seq: [render_commentary(ball.payload, style)
@@ -97,7 +152,7 @@ async def commentary_worker(app):
         selected = {}
         retry = False
         try:
-            response = await structured("For each sequence return exactly one of its supplied factual lines verbatim. Do not add facts.", {"verified_lines":candidates}, CommentaryBatch)
+            response = await structured("For each sequence return exactly one of its supplied factual lines verbatim. Do not add facts.", {"verified_lines":candidates}, CommentaryBatch, purpose="commentary")
             for line in response.lines:
                 if line.seq in candidates and line.commentary in candidates[line.seq]:
                     selected[line.seq] = line.commentary

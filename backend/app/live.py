@@ -14,6 +14,7 @@ from .models import Match, MatchState, MatchCycle, Innings, Player, Delivery, AI
 
 router = APIRouter()
 DEMO = "demo"
+DELIVERY_INTERVAL = 2.5
 
 
 class Hub:
@@ -77,7 +78,7 @@ async def turn(app, *, force=False):
             state, ball = deliver(state, random_outcome())
             row.seq += 1
             row.snapshot = state
-            row.next_delivery = now + timedelta(seconds=2.7)
+            row.next_delivery = now + timedelta(seconds=DELIVERY_INTERVAL)
             payload = {"type": "ball", "seq": row.seq, "timestamp": now.isoformat(), **ball, "scoreboard": scoreboard(state)}
             delivery = Delivery(match_id=DEMO, innings_id=row.innings_id, seq=row.seq,
                                 over=ball["over"], legal=ball["legal"], runs=ball["runs"], payload=payload)
@@ -90,20 +91,32 @@ async def turn(app, *, force=False):
                 await score_predictions(db, row.innings_id, ball["over"], ball["over_total"])
             await db.commit()
             app.state.hub.publish(payload)
-            leaders = await ranks(db, DEMO) if settled else None
-        if leaders is not None:
-            app.state.hub.publish({"type":"leaderboard", "leaderboard":leaders})
-        return payload
+    if settled:
+        async with app.state.sessions() as db:
+            leaders = await ranks(db, DEMO)
+        app.state.hub.publish({"type":"leaderboard", "leaderboard":leaders})
+    return payload
 
 
 async def simulator(app):
     while not app.state.stop_workers.is_set():
         try:
-            await turn(app)
+            event = await turn(app)
+            if event is None:
+                async with app.state.sessions() as db:
+                    due = await db.scalar(select(MatchState.next_delivery).where(MatchState.match_id == DEMO))
+                if due.tzinfo is None:
+                    due = due.replace(tzinfo=timezone.utc)
+            else:
+                due = datetime.fromisoformat(event["timestamp"]) + timedelta(seconds=DELIVERY_INTERVAL)
+            delay = max(.025, (due - datetime.now(timezone.utc)).total_seconds())
         except SQLAlchemyError as exc:
             logging.getLogger(__name__).warning("Simulator database operation failed: %s", type(exc).__name__)
-            await asyncio.sleep(1)
-        await asyncio.sleep(.1)
+            delay = 1
+        try:
+            await asyncio.wait_for(app.state.stop_workers.wait(), timeout=delay)
+        except asyncio.TimeoutError:
+            pass
 
 
 async def replay(app, since, boundary=None, limit=None):

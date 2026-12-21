@@ -42,6 +42,12 @@ async def test_postgres_transactions_and_recovery(monkeypatch):
             r1,r2=await asyncio.gather(ca.post("/api/matches/demo/predictions",json=p,headers=headers),
                                        cb.post("/api/matches/demo/predictions",json=p,headers=headers))
             assert sorted([r1.status_code,r2.status_code])==[201,409]
+            for label,bucket in (("Adjacent","6-10"),("Distant","11+")):
+                other=(await cb.post("/api/auth/signup",json={"email":label.lower()+"@example.com",
+                    "password":"SecurePassword123","name":label})).json()
+                other_headers={"Authorization":"Bearer "+other["token"]}
+                response=await cb.post("/api/matches/demo/predictions",json={**p,"bucket":bucket},headers=other_headers)
+                assert response.status_code==201
             for _ in range(5):
                 await live.turn(a,force=True)
             rival=(await cb.post("/api/auth/signup",json={"email":"rival@example.com","password":"SecurePassword123","name":"Rival"})).json()
@@ -59,11 +65,13 @@ async def test_postgres_transactions_and_recovery(monkeypatch):
                 await live.turn(a,force=True)
             leaders=(await cb.get("/api/matches/demo/leaderboard")).json()["leaderboard"]
             assert leaders[0]["points"]==10 and leaders[0]["correct"]==1
+            assert {entry["name"]:entry["points"] for entry in leaders}["Adjacent"]==3
+            assert {entry["name"]:entry["points"] for entry in leaders}["Distant"]==0
             chat=await ca.post("/api/matches/demo/chat",headers=headers,json={"text":"Great match"})
             assert chat.status_code==201
             assert (await cb.get("/api/matches/demo/chat")).json()["messages"][0]["text"]=="Great match"
             async with a.state.sessions() as db:
-                expected_scores=1+int(rival_accepted)
+                expected_scores=3+int(rival_accepted)
                 assert await db.scalar(select(func.count(PredictionScore.prediction_id)))==expected_scores
                 row=await db.get(MatchState,"demo")
                 await score_predictions(db,row.innings_id,2,1)
