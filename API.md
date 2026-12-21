@@ -1,0 +1,2 @@
+# API
+Current implemented endpoints are GET /api/health, POST /api/auth/signup and POST /api/auth/login. Health returns {"status":"ok"}. Signup accepts email, password (12–128 chars), name and returns 201 with token and user. Login accepts email and password and returns 200 with token and user. Validation errors return 422, duplicate registration returns 409, invalid credentials return 401 and rate-limit violations return 429. Authenticated actions use Authorization: Bearer TOKEN.
