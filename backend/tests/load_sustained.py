@@ -80,7 +80,8 @@ async def benchmark(uri, baseline, count=100):
     assert all(v == expected for v in results)
     print(json.dumps(report,indent=2), flush=True)
     suffix = "public" if os.getenv("TEST_WS_URL") else "local"
-    Path(f"../sustained-{suffix}-report-v2.json").write_text(json.dumps(report,indent=2))
+    revision = os.getenv("LOAD_REPORT_REVISION", "v3")
+    Path(f"../sustained-{suffix}-report-{revision}.json").write_text(json.dumps(report,indent=2))
     assert report["missed_events"] == duplicates == out_of_order == 0
     assert reconnect_attempts == reconnect_successes
     assert report["live_max_ms"] < 1000
@@ -97,7 +98,7 @@ async def run():
             baseline = response.json()["matches"][0]["seq"]
         await benchmark(remote,baseline)
         return
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         settings = Settings("sqlite+aiosqlite:///"+(Path(directory)/"load.db").as_posix(),
                             secrets.token_urlsafe(48), ("http://localhost:5173",))
         app = create_app(settings, initialize_schema=True)

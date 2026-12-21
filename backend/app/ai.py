@@ -77,7 +77,7 @@ def render_commentary(ball, style):
 
 
 async def commentary_worker(app):
-    while True:
+    while not app.state.stop_workers.is_set():
         async with app.state.sessions() as db:
             rows = (await db.execute(select(AIJob, Delivery).join(Delivery, Delivery.id == AIJob.delivery_id)
                 .where(AIJob.status == "pending", AIJob.available_at <= datetime.now(timezone.utc))

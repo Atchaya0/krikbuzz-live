@@ -47,7 +47,7 @@ def test_slow_socket_queue_is_bounded():
     for seq in range(1,4):
         hub.publish({"type":"ball","seq":seq})
     assert slow not in hub.clients and slow.get_nowait() is None
-    assert [fast.get_nowait()["seq"] for _ in range(3)]==[1,2,3]
+    assert [fast.get_nowait()[0]["seq"] for _ in range(3)]==[1,2,3]
 
 def test_scoreboard_legal_ball_arithmetic_and_required_rate():
     s=new_innings(innings=2,target=121)

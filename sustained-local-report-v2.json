@@ -1,0 +1,18 @@
+{
+  "clients": 50,
+  "deliveries_per_client": 100,
+  "expected_events": 5000,
+  "received_events": 5000,
+  "missed_events": 0,
+  "duplicate_events": 0,
+  "out_of_order_events": 0,
+  "reconnect_attempts": 17,
+  "reconnect_successes": 17,
+  "replayed_events": 49,
+  "live_p50_ms": 98.913,
+  "live_p95_ms": 622.533,
+  "live_p99_ms": 987.9639999999999,
+  "live_max_ms": 3223.286,
+  "max_delivery_interval_seconds": 3.577818,
+  "duration_seconds": 277.844000000041
+}

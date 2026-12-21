@@ -42,3 +42,28 @@ test('responsive live views, navigation, auth, prediction, ask and reconnection'
   await expect(page.getByRole('button',{name:'Sign out'})).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('real moderated fan chat crosses independent browser sessions',async ({browser})=>{
+  test.skip(process.env.RUN_LIVE_AI!=='1','Requires configured real AI provider and explicit RUN_LIVE_AI=1');
+  const contexts=await Promise.all([browser.newContext(),browser.newContext()]);
+  try{
+    const pages=await Promise.all(contexts.map(c=>c.newPage()));
+    for(const [i,page] of pages.entries()){
+      await page.goto('http://localhost:5173');
+      await page.getByRole('button',{name:'Sign in'}).click();
+      await page.getByRole('button',{name:'New here? Create account'}).click();
+      await page.getByRole('textbox',{name:'Name'}).fill('Chat Fan '+i);
+      await page.getByRole('textbox',{name:'Email'}).fill('chat'+Date.now()+i+'@example.com');
+      await page.getByLabel('Password').fill('SecurePassword1234');
+      await page.getByRole('button',{name:'Sign up'}).click();
+      await expect(page.getByRole('button',{name:'Sign out'})).toBeVisible();
+      await page.getByRole('button',{name:'Fan chat',exact:true}).click();
+    }
+    const message='Brilliant straight drive! '+Date.now();
+    await pages[0].getByRole('textbox',{name:'Chat message'}).fill(message);
+    await pages[0].locator('form button').click();
+    await expect(pages[1].getByText(message,{exact:true})).toBeVisible({timeout:15000});
+  }finally{
+    await Promise.all(contexts.map(context=>context.close()));
+  }
+});

@@ -1,0 +1,60 @@
+"""Start isolated backend and frontend preview, run Playwright, then stop both."""
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+import time
+import urllib.request
+from uuid import uuid4
+
+ROOT = Path(__file__).resolve().parents[1]
+BACKEND = ROOT / "backend"
+FRONTEND = ROOT / "frontend"
+
+
+def wait_for(url, process):
+    deadline = time.monotonic()+30
+    while time.monotonic()<deadline:
+        if process.poll() is not None:
+            raise RuntimeError("Test server stopped before becoming ready")
+        try:
+            with urllib.request.urlopen(url,timeout=2):
+                return
+        except OSError:
+            time.sleep(.2)
+    raise RuntimeError(f"Test server not ready: {url}")
+
+
+def main():
+    env = os.environ.copy()
+    env.setdefault("JWT_SECRET",secrets.token_urlsafe(48))
+    # Always isolate local browser fixtures from user data.
+    local = ROOT / ".local"
+    local.mkdir(exist_ok=True)
+    env["DATABASE_URL"] = "sqlite+aiosqlite:///"+(local / f"browser-{uuid4().hex}.db").as_posix()
+    env["CORS_ORIGINS"]="http://localhost:5173"
+    env["EXTERNAL_TEST_SERVERS"]="1"
+    subprocess.run([sys.executable,"-m","alembic","upgrade","head"],cwd=BACKEND,env=env,check=True)
+    processes=[]
+    try:
+        backend=subprocess.Popen([sys.executable,"-m","uvicorn","app.main:factory","--factory","--host","127.0.0.1","--port","8000"],cwd=BACKEND,env=env)
+        processes.append(backend)
+        wait_for("http://127.0.0.1:8000/api/health",backend)
+        frontend=subprocess.Popen(["node","node_modules/vite/bin/vite.js","preview","--host","localhost","--port","5173","--strictPort"],cwd=FRONTEND,env=env)
+        processes.append(frontend)
+        wait_for("http://localhost:5173",frontend)
+        return subprocess.run(["node","node_modules/@playwright/test/cli.js","test"],cwd=FRONTEND,env=env).returncode
+    finally:
+        for process in reversed(processes):
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+
+
+if __name__=="__main__":
+    raise SystemExit(main())

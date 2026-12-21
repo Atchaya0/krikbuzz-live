@@ -17,7 +17,7 @@ from .ai import commentary_worker
 
 
 async def supervise(worker, app):
-    while True:
+    while not app.state.stop_workers.is_set():
         try:
             await worker(app)
         except Exception as exc:
@@ -33,6 +33,7 @@ def create_app(settings: Settings, *, initialize_schema=False, start_workers=Tru
             @event.listens_for(engine.sync_engine, "connect")
             def enable_foreign_keys(connection, _):
                 connection.execute("PRAGMA foreign_keys=ON")
+                connection.execute("PRAGMA journal_mode=WAL")
         app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
         try:
             if initialize_schema:
@@ -41,15 +42,18 @@ def create_app(settings: Settings, *, initialize_schema=False, start_workers=Tru
             app.state.dummy_hash = await asyncio.to_thread(hasher.hash, "unused-credential")
             await bootstrap_admin(app)
             app.state.hub = Hub()
+            app.state.stop_workers = asyncio.Event()
             await seed(app)
             tasks = [asyncio.create_task(supervise(worker, app))
                      for worker in (simulator, commentary_worker)] if start_workers else []
             try:
                 yield
             finally:
-                for task in tasks:
-                    task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
+                app.state.stop_workers.set()
+                try:
+                    await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), timeout=15)
+                except asyncio.TimeoutError:
+                    logging.getLogger(__name__).warning("Worker shutdown exceeded deadline")
         finally:
             await engine.dispose()
 

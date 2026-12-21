@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import json
 from datetime import datetime, timedelta, timezone
 from contextlib import suppress
 
@@ -21,6 +22,7 @@ class Hub:
         self.lock = asyncio.Lock()
 
     def publish(self, message):
+        event = (message, json.dumps(message, separators=(",", ":")))
         for queue in tuple(self.clients):
             if queue.full():
                 self.clients.discard(queue)
@@ -28,7 +30,7 @@ class Hub:
                     queue.get_nowait()
                 queue.put_nowait(None)
             else:
-                queue.put_nowait(message)
+                queue.put_nowait(event)
 
 
 async def seed(app):
@@ -95,7 +97,7 @@ async def turn(app, *, force=False):
 
 
 async def simulator(app):
-    while True:
+    while not app.state.stop_workers.is_set():
         try:
             await turn(app)
         except SQLAlchemyError as exc:
@@ -184,10 +186,11 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
                 task.cancel()
                 await asyncio.wait_for(ws.send_json({"type": "heartbeat"}), timeout=1)
                 continue
-            message = task.result()
-            if message is None:
+            event = task.result()
+            if event is None:
                 await ws.close(code=1013)
                 break
+            message, encoded = event
             if message["type"] == "ball":
                 if message["seq"] <= last:
                     continue
@@ -195,7 +198,7 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
                     await ws.close(code=1012)
                     break
                 last = message["seq"]
-            await asyncio.wait_for(ws.send_json(message), timeout=1)
+            await asyncio.wait_for(ws.send_text(encoded), timeout=1)
     except (WebSocketDisconnect, asyncio.TimeoutError, RuntimeError):
         pass
     finally:

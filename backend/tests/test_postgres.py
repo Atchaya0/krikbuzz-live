@@ -12,7 +12,8 @@ from app.config import Settings
 from app.main import create_app
 from app import live, engagement
 from app.ai import Moderation
-from app.models import MatchState, Delivery, AIJob, PredictionScore, MatchCycle, ChatMessage, User, utcnow
+from app.models import MatchState, Delivery, AIJob, Prediction, PredictionScore
+from app.predictions import score_predictions
 
 pytestmark = pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="Dedicated PostgreSQL URL required")
 
@@ -43,10 +44,16 @@ async def test_postgres_transactions_and_recovery(monkeypatch):
             assert sorted([r1.status_code,r2.status_code])==[201,409]
             for _ in range(5):
                 await live.turn(a,force=True)
+            rival=(await cb.post("/api/auth/signup",json={"email":"rival@example.com","password":"SecurePassword123","name":"Rival"})).json()
+            rival_headers={"Authorization":"Bearer "+rival["token"]}
             monkeypatch.setattr(live,"random_outcome",lambda:"Wd")
-            await live.turn(b,force=True)
+            race=await asyncio.gather(live.turn(b,force=True),
+                ca.post("/api/matches/demo/predictions",json=p,headers=rival_headers))
+            assert race[1].status_code in (201,409)
+            rival_accepted=race[1].status_code==201
             p1=await ca.post("/api/matches/demo/predictions",json=p,headers=headers)
             assert p1.status_code==409
+            assert (await ca.post("/api/matches/demo/predictions",json=p,headers=rival_headers)).status_code==409
             monkeypatch.setattr(live,"random_outcome",lambda:"0")
             for _ in range(6):
                 await live.turn(a,force=True)
@@ -56,8 +63,12 @@ async def test_postgres_transactions_and_recovery(monkeypatch):
             assert chat.status_code==201
             assert (await cb.get("/api/matches/demo/chat")).json()["messages"][0]["text"]=="Great match"
             async with a.state.sessions() as db:
-                assert await db.scalar(select(func.count(PredictionScore.prediction_id)))==1
+                expected_scores=1+int(rival_accepted)
+                assert await db.scalar(select(func.count(PredictionScore.prediction_id)))==expected_scores
                 row=await db.get(MatchState,"demo")
+                await score_predictions(db,row.innings_id,2,1)
+                await db.commit()
+                assert await db.scalar(select(func.count(PredictionScore.prediction_id)))==expected_scores
                 seq=row.seq
                 assert await db.scalar(select(func.count(AIJob.delivery_id)))==seq
                 saved=await db.scalar(select(Delivery).where(Delivery.seq==1))
