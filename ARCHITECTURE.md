@@ -2,17 +2,17 @@
 
 ```mermaid
 flowchart LR
-    Fan[React match centre] -->|HTTPS| API[FastAPI]
-    Fan <-->|WSS| WS[WebSocket hub]
-    API --> DB[(PostgreSQL)]
-    Engine[Simulator] -->|Transaction| DB
-    Engine -->|Committed ball| WS
-    Engine -->|Event| Redis[(Redis)]
-    Redis --> WS
-    Job[Commentary worker] --> DB
-    Job --> LLM[Gemini or Groq]
-    API --> LLM
-    Job --> WS
+    Fan[React PWA] <-->|HTTPS and WSS| Proxy[Caddy]
+    Proxy --> API1[FastAPI instance 1]
+    Proxy --> API2[FastAPI instance 2]
+    API1 --> DB[(PostgreSQL)]
+    API2 --> DB
+    API1 <-->|Pub/sub and stream| Redis[(Redis)]
+    API2 <-->|Pub/sub and stream| Redis
+    Workers[Commentary, summary and push workers] --> DB
+    Workers --> AI[Gemini Decisions API]
+    Workers --> Push[Browser push service]
+    Push --> Fan
 ```
 
 ## Data model
@@ -32,6 +32,8 @@ erDiagram
     DELIVERY ||--o| COMMENTARY : receives
     DELIVERY ||--o| AI_JOB : schedules
     MATCH ||--o{ CHAT_MESSAGE : hosts
+    USER ||--o{ PUSH_SUBSCRIPTION : opts_in
+    DELIVERY ||--o| PUSH_EVENT : queues
 ```
 
 PostgreSQL holds the durable source of truth. A match row lock guards score changes and prediction admission. Deliveries have a unique match sequence across cycles. Each prediction targets an innings row (which belongs to one cycle) and an over. Scores are unique per prediction. AI jobs and commentary reference existing delivery rows.
@@ -53,14 +55,14 @@ sequenceDiagram
     H-->>C: Live events in order
 ```
 
-This is the target design. Redis carries transient notifications while PostgreSQL supports durable recovery. If replay backlog exceeds queue capacity, close the connection and let the fan reconnect. At 100,000 fans, socket memory, connection fan-out and reconnect database traffic must be measured first.
+This is the implemented replay design. Redis carries transient notifications while PostgreSQL supports durable recovery. If replay backlog exceeds queue capacity, close the connection and let the fan reconnect. At 100,000 fans, socket memory, connection fan-out and reconnect database traffic must be measured first.
 
 ## Folder structure
 - backend/app: FastAPI configuration, database, contracts and domain services.
 - backend/alembic: schema evolution.
 - backend/tests: API and domain tests.
-- frontend: planned React TypeScript web client.
-- deployment: planned hosting configuration.
+- frontend: React TypeScript web client, service worker, responsive design and Playwright tests.
+- deploy: Compose, Caddy, startup and verification commands.
 
 ## Auth
 A password is stored as an Argon2id hash with a random salt. Login verifies the hash and issues an HS256 token containing subject and expiry. JWT signatures detect tampering; the server validates expiration and loads the account role from the database. Missing, expired or invalid credentials return 401. An authenticated fan attempting an admin-only action receives 403.
@@ -68,7 +70,7 @@ A password is stored as an Argon2id hash with a random salt. Login verifies the 
 ## Cricket rule scope
 The demo uses eleven fictional players per team and five designated bowlers. Each innings lasts 120 legal deliveries or until ten wickets or the chase reaches the target. Wides and no-balls score one extra; the demo does not model byes, leg-byes, no-ball bat runs, free hits, dismissals with crossed batters, rain, DLS or super overs. All rate calculations use legal balls. A partial final over is scored on actual accumulated runs. Predictions for an over that never starts remain unscored.
 
-The current implementation is single-instance. The database row lock protects state writes on PostgreSQL, but Hub and SlidingLimit are local. Redis fan-out/replay coordination and Redis rate limits are future work. A worker supervisor now retries unexpected errors with sanitized error-class logging; deployment must still be tested.
+In Phase 1 the implementation was single-instance. The database row lock protects state writes on PostgreSQL, but Hub and SlidingLimit are local. Redis fan-out/replay coordination and Redis rate limits are future work. A worker supervisor now retries unexpected errors with sanitized error-class logging; deployment must still be tested.
 
 ## Phase 2 architectural corrections
 - PostgreSQL timezone-aware deadlines are compared as timestamps; naive SQLite timestamps are treated as UTC.
@@ -78,7 +80,7 @@ The current implementation is single-instance. The database row lock protects st
 - Predictions optionally include a cycle precondition, and the authenticated personal history endpoint provides persisted scores and pending status.
 - Browser loads a bounded initial recent history from the match list's latest seq, then replays and subscribes. Offline listeners trigger reconnect after network recovery.
 
-This remains a single-instance architecture. Separate instance PostgreSQL transaction correctness has been tested, but cross-instance live delivery and shared rate limiting are deferred optional work. Full multi-instance deployment is not verified.
+At the end of Phase 2 this was a single-instance architecture. Separate instance PostgreSQL transaction correctness has been tested, but cross-instance live delivery and shared rate limiting are deferred optional work. Full multi-instance deployment is not verified.
 
 
 ## Phase 3 architecture changes
@@ -91,3 +93,12 @@ When `REDIS_URL` is configured, each API instance reads the same bounded Redis S
 Innings highlights derive verified facts from the final stored delivery scoreboard. The model chooses three distinct known facts; invalid selection or unavailable provider produces a factual fallback. The existing summary table stores the lines and source label and the public API returns the ten most recent completed innings.
 
 Committed wicket deliveries enqueue push events when VAPID configuration is present. Authenticated subscribers opt in through the browser Push API and the service worker displays the encrypted VAPID-signed event after the push service delivers it. The backend rejects unsupported push service hosts, limits each account to five subscriptions, drops expired endpoints and discards events older than two minutes. Push delivery is best-effort and may be repeated on process interruption. The notification tag identifies the delivery. No third-party paid notification platform is required.
+
+
+## Final-round architecture
+
+Redis now publishes a notification on `krikbuzz:live:v1` atomically with a bounded Stream append. Each instance subscribes and reads from its own stream cursor. A missed signal is recovered by periodic Stream reads, and socket clients use PostgreSQL for durable replay after a gap. Registering the queue before reading the durable boundary prevents a cross-instance publication race. Shared rate limits, request reservations and estimated input-token windows use atomic Lua scripts. No ball history is deleted.
+
+Gemini Decisions 2 has a bounded classification/routing API. One request can choose factual commentary candidates for multiple balls; it also chooses the read-only Ask statistic, evaluates moderation and selects two additional verified innings highlights alongside the final score. Its output contains calibrated choices/probabilities and zero generated prose tokens. Existing generative Gemini or Groq paths remain available; API errors produce clearly labelled deterministic commentary/summary fallback and fail-closed chat. Question routing cache holds only hashed keys and selected tools for ten minutes; match data is queried afresh. Process-level diagnostics expose attempt counts, success/failure, quota denials, token usage and timing only to administrators.
+
+Completed delivery flags are stored in the same transaction as each ball and indexed for summaries. Older deliveries are backfilled by migration. Prediction settlement uses an indexed innings/over lookup and a join to skip existing scored predictions. The per-backend Argon2 work semaphore limits password hashing contention. The service worker avoids caching API navigations and remembers recently displayed wicket tags. The single-VM image can serve built frontend assets and proxy the existing API/WSS paths under one public hostname; separate static hosting still works through an explicit frontend API URL. Public deployment and 100,000-client testing are outstanding.

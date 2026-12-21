@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import CheckConstraint, ForeignKey, JSON, String, Text, UniqueConstraint, DateTime
+from sqlalchemy import CheckConstraint, ForeignKey, JSON, String, Text, UniqueConstraint, DateTime, Index, false
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column as col
 
 
@@ -75,8 +75,10 @@ class Delivery(Base):
     legal: Mapped[bool]
     runs: Mapped[int]
     payload: Mapped[dict] = col(JSON)
+    innings_complete: Mapped[bool] = col(default=False, server_default=false())
     created_at: Mapped[datetime] = col(DateTime(timezone=True), default=utcnow)
-    __table_args__ = (UniqueConstraint("match_id", "seq"), CheckConstraint("seq > 0 AND runs >= 0"))
+    __table_args__ = (UniqueConstraint("match_id", "seq"), CheckConstraint("seq > 0 AND runs >= 0"),
+                      Index("ix_deliveries_completed_seq", "seq", postgresql_where=innings_complete.is_(True), sqlite_where=innings_complete.is_(True)))
 
 
 class Prediction(Base):
@@ -88,7 +90,7 @@ class Prediction(Base):
     bucket: Mapped[str] = col(String(5))
     __table_args__ = (UniqueConstraint("user_id", "innings_id", "over"),
                       CheckConstraint("over BETWEEN 1 AND 20"),
-                      CheckConstraint("bucket IN ('0-5','6-10','11+')"))
+                      CheckConstraint("bucket IN ('0-5','6-10','11+')"), Index("ix_predictions_innings_over", "innings_id", "over"))
 
 
 class PredictionScore(Base):
@@ -120,6 +122,7 @@ class AIJob(Base):
     status: Mapped[str] = col(String(16), default="pending", index=True)
     attempts: Mapped[int] = col(default=0)
     available_at: Mapped[datetime] = col(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (Index("ix_ai_jobs_status_delivery", "status", "delivery_id"),)
 
 
 class InningsSummary(Base):

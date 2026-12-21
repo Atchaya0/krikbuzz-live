@@ -18,10 +18,10 @@ def points_for(predicted, runs):
     return (10,3,0)[distance]
 
 async def score_predictions(db, innings_id, over, runs):
-    predictions = (await db.scalars(select(Prediction).where(Prediction.innings_id == innings_id, Prediction.over == over))).all()
-    for prediction in predictions:
-        if not await db.get(PredictionScore, prediction.id):
-            db.add(PredictionScore(prediction_id=prediction.id, points=points_for(prediction.bucket, runs)))
+    predictions = (await db.scalars(select(Prediction)
+        .outerjoin(PredictionScore, PredictionScore.prediction_id == Prediction.id)
+        .where(Prediction.innings_id == innings_id, Prediction.over == over, PredictionScore.prediction_id.is_(None)))).all()
+    db.add_all([PredictionScore(prediction_id=prediction.id, points=points_for(prediction.bucket, runs)) for prediction in predictions])
 
 async def ranks(db, match_id):
     rows = (await db.execute(select(User.id, User.name, func.sum(PredictionScore.points),

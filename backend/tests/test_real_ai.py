@@ -59,3 +59,16 @@ async def test_real_background_commentary(tmp_path, monkeypatch):
             if len(rows)==4:
                 break
         assert len(rows)==4 and all(row.ai_generated for row in rows)
+
+
+@pytest.mark.asyncio
+async def test_real_innings_summary_selection():
+    from app.summaries import HighlightSelection, highlights
+    from app.cricket import scoreboard
+    state = new_innings()
+    for _ in range(120):
+        state, _ = deliver(state, "1")
+    facts = highlights(scoreboard(state))
+    result = await structured("Choose three distinct indices from the provided verified innings facts, first one must be 0.", {"facts": facts}, HighlightSelection, purpose="summary")
+    assert len(set(result.indices)) == 3 and result.indices[0] == 0
+    assert all(0 <= index < len(facts) for index in result.indices)

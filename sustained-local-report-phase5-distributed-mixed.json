@@ -1,0 +1,64 @@
+{
+  "clients": 50,
+  "deliveries_per_client": 100,
+  "expected_events": 5000,
+  "received_events": 5000,
+  "missed_events": 0,
+  "duplicate_events": 0,
+  "out_of_order_events": 0,
+  "reconnect_attempts": 34,
+  "reconnect_successes": 34,
+  "replayed_events": 109,
+  "live_p50_ms": 35.18,
+  "live_p95_ms": 114.598,
+  "live_p99_ms": 344.296,
+  "live_max_ms": 1144.7959999999998,
+  "max_delivery_interval_seconds": 2.562789,
+  "duration_seconds": 251.65599999995902,
+  "provider_mode": "synthetic fixture, not real Gemini",
+  "database": "PostgreSQL",
+  "backend_instances": 2,
+  "redis": "real Redis Streams",
+  "redis_commands_delta": 3575,
+  "redis_used_memory_bytes": 6899752,
+  "api_status_counts": {
+    "GET /api/matches 200": 769,
+    "POST /api/matches/demo/predictions 201": 64,
+    "GET /api/matches/demo/leaderboard 200": 258,
+    "POST /api/matches/demo/chat 201": 129,
+    "POST /api/matches/demo/ask 200": 28,
+    "POST /api/auth/login 200": 16
+  },
+  "api_latency_ms": {
+    "count": 1264,
+    "p50": 31.74790000775829,
+    "p95": 215.49430000595748,
+    "max": 1154.598299995996
+  },
+  "db_query_latency_ms": {
+    "count": 3779,
+    "p50": 1.8134999554604292,
+    "p95": 12.382799992337823,
+    "max": 582.2174999630079
+  },
+  "process_cpu_percent": {
+    "count": 251,
+    "p50": 12.3,
+    "p95": 47.7,
+    "max": 215.3
+  },
+  "process_rss_mib": {
+    "count": 251,
+    "p50": 56.51171875,
+    "p95": 115.51953125,
+    "max": 245.75390625
+  },
+  "persisted_counts": {
+    "chat_messages": 129,
+    "commentary": 99,
+    "predictions": 64,
+    "prediction_scores": 60,
+    "ai_marked_commentary": 99
+  },
+  "process_metrics_scope": "independent Uvicorn app instances and load clients in same Python process"
+}

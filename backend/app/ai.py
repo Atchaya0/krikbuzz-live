@@ -2,13 +2,13 @@ import asyncio
 import json
 import logging
 import os
-from collections import deque
+from collections import deque, defaultdict
 from datetime import datetime, timedelta, timezone
 from time import monotonic
 from typing import Literal
 from zoneinfo import ZoneInfo
 import httpx
-from pydantic import BaseModel, ConfigDict, StrictBool
+from pydantic import BaseModel, ConfigDict, StrictBool, Field
 from sqlalchemy import select
 from .models import AIJob, Delivery, Commentary
 from redis.asyncio import Redis
@@ -34,6 +34,10 @@ class QuestionTool(BaseModel):
     tool: Literal["top scorer", "most wickets", "run rate", "required run rate", "extras", "runs needed", "boundaries", "strike rate", "summarize", "last over", "unsupported"]
 
 
+class HighlightSelection(BaseModel):
+    indices: list[int] = Field(min_length=3, max_length=3)
+
+
 class QuotaExceeded(RuntimeError):
     pass
 
@@ -48,7 +52,7 @@ class QuotaGate:
         self.recent = deque()
         self.cooldown_until = 0.0
 
-    def reserve(self, purpose, rpm, rpd, *, now=None, day=None):
+    def reserve(self, purpose, rpm, rpd, *, now=None, day=None, estimated_tokens=0, tpm=40000):
         now = monotonic() if now is None else now
         day = datetime.now(ZoneInfo("America/Los_Angeles")).date() if day is None else day
         if day != self.day:
@@ -60,10 +64,11 @@ class QuotaGate:
         reserved_rpm = max(1, rpm//4)
         reserved_rpd = max(1, rpd//4)
         if (now < self.cooldown_until or len(self.recent) >= rpm or self.daily >= rpd
+                or sum(tokens for _, _, tokens in self.recent)+estimated_tokens > tpm
                 or (commentary and (self.commentary_daily >= rpd-reserved_rpd
-                    or sum(kind != "interactive" for _, kind in self.recent) >= rpm-reserved_rpm))):
+                    or sum(kind != "interactive" for _, kind, _ in self.recent) >= rpm-reserved_rpm))):
             raise QuotaExceeded("Local AI quota reserved or exhausted")
-        self.recent.append((now, purpose))
+        self.recent.append((now, purpose, estimated_tokens))
         self.daily += 1
         self.commentary_daily += int(commentary)
 
@@ -72,10 +77,21 @@ class QuotaGate:
 
 
 quota = QuotaGate()
+# Process-scoped diagnostics. No prompts, messages, keys, or provider error bodies are stored.
+provider_metrics = defaultdict(lambda: {"attempts": 0, "succeeded": 0, "failed": 0, "quota_denied": 0,
+    "input_tokens": 0, "output_tokens": 0, "total_latency_ms": 0.0, "max_latency_ms": 0.0})
+
+
+def metrics_snapshot():
+    return {purpose: dict(values) for purpose, values in provider_metrics.items()}
 
 
 def quota_settings():
     return max(1,int(os.getenv("AI_MAX_RPM","10"))), max(1,int(os.getenv("AI_MAX_RPD","100")))
+
+
+def token_limit():
+    return max(1,int(os.getenv("AI_MAX_TPM","40000")))
 
 
 SHARED_QUOTA = """
@@ -85,6 +101,11 @@ redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now-60000)
 redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now-60000)
 local daily = tonumber(redis.call('GET', KEYS[3]) or '0')
 local background = tonumber(redis.call('GET', KEYS[4]) or '0')
+local estimated = tonumber(ARGV[7])
+for _, member in ipairs(redis.call('ZRANGE', KEYS[1], 0, -1)) do
+  estimated = estimated + tonumber(string.match(member, ':(%d+)$') or '0')
+end
+if estimated > tonumber(ARGV[8]) then return 0 end
 if redis.call('EXISTS', KEYS[5]) == 1 or redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[1]) or daily >= tonumber(ARGV[2]) then return 0 end
 if ARGV[3] == '1' and (redis.call('ZCARD', KEYS[2]) >= tonumber(ARGV[4]) or background >= tonumber(ARGV[5])) then return 0 end
 redis.call('ZADD', KEYS[1], now, ARGV[6]); redis.call('EXPIRE', KEYS[1], 60)
@@ -97,17 +118,17 @@ return 1
 """
 
 
-async def reserve_request(purpose):
+async def reserve_request(purpose, estimated_tokens=0):
     url = os.getenv("REDIS_URL")
     if not url:
-        quota.reserve(purpose, *quota_settings())
+        quota.reserve(purpose, *quota_settings(), estimated_tokens=estimated_tokens, tpm=token_limit())
         return
     rpm, rpd = quota_settings()
     day = datetime.now(ZoneInfo("America/Los_Angeles")).date()
     prefix = "krikbuzz:ai:"
     try:
         async with Redis.from_url(url, socket_connect_timeout=2, socket_timeout=3) as client:
-            allowed = await client.eval(SHARED_QUOTA, 5, prefix+"minute", prefix+"background-minute", prefix+str(day), prefix+str(day)+":background", prefix+"cooldown", rpm, rpd, int(purpose != "interactive"), rpm-max(1,rpm//4), rpd-max(1,rpd//4), uuid4().hex)
+            allowed = await client.eval(SHARED_QUOTA, 5, prefix+"minute", prefix+"background-minute", prefix+str(day), prefix+str(day)+":background", prefix+"cooldown", rpm, rpd, int(purpose != "interactive"), rpm-max(1,rpm//4), rpd-max(1,rpd//4), uuid4().hex+":"+str(estimated_tokens), estimated_tokens, token_limit())
     except RedisError as exc:
         raise QuotaExceeded("Shared AI quota unavailable") from exc
     if not allowed:
@@ -129,9 +150,45 @@ async def structured(prompt, data, schema, *, purpose="interactive"):
     model = os.getenv("AI_MODEL")
     if not key or not model:
         raise RuntimeError("AI provider not configured")
-    await reserve_request(purpose)
+    stats = provider_metrics[purpose]
+    prepared = None
+    if os.getenv("AI_PROVIDER") == "gemini_decision":
+        from .decisions import build_decision_request
+        prepared = build_decision_request(prompt, data, schema, model)
+        # UTF-8 request bytes plus envelope overhead conservatively bound input tokens.
+        estimated_tokens = len(json.dumps(prepared[0], ensure_ascii=False, separators=(",", ":")).encode()) + 256
+    else:
+        estimated_tokens = len(json.dumps(data, ensure_ascii=False).encode()) + len(prompt.encode()) + len(json.dumps(schema.model_json_schema()).encode()) + 1024
+    try:
+        await reserve_request(purpose, estimated_tokens)
+    except QuotaExceeded:
+        stats["quota_denied"] += 1
+        raise
+    stats["attempts"] += 1
+    started = monotonic()
+    try:
+        result, input_tokens, output_tokens = await call_provider(prompt, data, schema, key, model, prepared)
+        stats["input_tokens"] += input_tokens or 0
+        stats["output_tokens"] += output_tokens or 0
+        stats["succeeded"] += 1
+        return result
+    except Exception as exc:
+        stats["failed"] += 1
+        logging.getLogger(__name__).warning("AI request failed purpose=%s error=%s", purpose, type(exc).__name__)
+        raise
+    finally:
+        latency = (monotonic()-started)*1000
+        stats["total_latency_ms"] += latency
+        stats["max_latency_ms"] = max(stats["max_latency_ms"], latency)
+        logging.getLogger(__name__).info("AI request purpose=%s latency_ms=%.1f", purpose, latency)
+
+
+async def call_provider(prompt, data, schema, key, model, prepared=None):
     provider = os.getenv("AI_PROVIDER", "gemini")
     compact_data = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    if provider == "gemini_decision":
+        from .decisions import call_decisions
+        return await call_decisions(schema, key, prepared)
     async with httpx.AsyncClient(timeout=8) as http:
         if provider == "gemini":
             response = await http.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -142,7 +199,8 @@ async def structured(prompt, data, schema, *, purpose="interactive"):
                 await provider_cooldown()
             response.raise_for_status()
             result = response.json()
-            content = result["candidates"][0]["content"]["parts"][0]["text"]
+            candidate = result["candidates"][0]
+            content = "".join(part["text"] for part in candidate["content"]["parts"] if "text" in part and not part.get("thought"))
             usage = result.get("usageMetadata", {})
             input_tokens = usage.get("promptTokenCount")
             output_tokens = (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0)
@@ -162,7 +220,7 @@ async def structured(prompt, data, schema, *, purpose="interactive"):
         else:
             raise RuntimeError("Unknown provider")
     logging.getLogger(__name__).info("AI usage provider=%s input_tokens=%s output_tokens=%s", provider, input_tokens, output_tokens)
-    return schema.model_validate_json(content)
+    return schema.model_validate_json(content), input_tokens, output_tokens
 
 
 async def moderate(text):
@@ -207,11 +265,15 @@ async def process_commentary(app, batch_size, batch_wait):
                       for style in ("brief", "broadcast", "technical")] for _, ball in rows}
         selected = {}
         retry = False
+        retry_delay = 10
         try:
             response = await structured("For each sequence return exactly one of its supplied factual lines verbatim. Do not add facts.", {"verified_lines": candidates}, CommentaryBatch, purpose="commentary")
             for line in response.lines:
                 if line.seq in candidates and line.commentary in candidates[line.seq]:
                     selected[line.seq] = line.commentary
+        except QuotaExceeded:
+            retry = True
+            retry_delay = 30
         except (httpx.TimeoutException, httpx.NetworkError):
             retry = True
         except httpx.HTTPStatusError as exc:
@@ -222,7 +284,7 @@ async def process_commentary(app, batch_size, batch_wait):
         for job, ball in rows:
             job.attempts += 1
             if retry and job.attempts < 2:
-                job.available_at = datetime.now(timezone.utc) + timedelta(seconds=10)
+                job.available_at = datetime.now(timezone.utc) + timedelta(seconds=retry_delay)
                 continue
             generated = ball.seq in selected
             text = selected.get(ball.seq, render_commentary(ball.payload, "technical"))

@@ -95,7 +95,8 @@ async def turn(app, *, force=False):
             row.next_delivery = now + timedelta(seconds=DELIVERY_INTERVAL)
             payload = {"type": "ball", "seq": row.seq, "timestamp": now.isoformat(), **ball, "scoreboard": scoreboard(state)}
             delivery = Delivery(match_id=DEMO, innings_id=row.innings_id, seq=row.seq,
-                                over=ball["over"], legal=ball["legal"], runs=ball["runs"], payload=payload)
+                                over=ball["over"], legal=ball["legal"], runs=ball["runs"], payload=payload,
+                                innings_complete=state["status"] == "complete")
             db.add(delivery)
             await db.flush()
             db.add(AIJob(delivery_id=delivery.id))
@@ -185,12 +186,19 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
     hub = ws.app.state.hub
     queue = asyncio.Queue(maxsize=128)
     async with hub.lock:
-        async with ws.app.state.sessions() as db:
-            boundary = (await db.get(MatchState, DEMO)).seq
+        # Register first: a remote instance can commit and publish during the DB read.
+        hub.clients.add(queue)
+        try:
+            async with ws.app.state.sessions() as db:
+                boundary = (await db.get(MatchState, DEMO)).seq
+        except SQLAlchemyError:
+            hub.clients.discard(queue)
+            await ws.close(code=1013)
+            return
         if since > boundary:
+            hub.clients.discard(queue)
             await ws.close(code=1008)
             return
-        hub.clients.add(queue)
     await ws.accept()
     async def receive():
         while True:
@@ -234,6 +242,9 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
                     break
                 last = message["seq"]
             await asyncio.wait_for(ws.send_text(encoded), timeout=1)
+    except SQLAlchemyError:
+        with suppress(RuntimeError, WebSocketDisconnect):
+            await ws.close(code=1012)
     except (WebSocketDisconnect, asyncio.TimeoutError, RuntimeError):
         pass
     finally:

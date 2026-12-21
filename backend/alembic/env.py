@@ -1,9 +1,12 @@
 import asyncio
 import os
+from pathlib import Path
 from alembic import context
+from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import create_async_engine
 from app.models import Base
 
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 url = os.environ.get("DATABASE_URL", "sqlite+aiosqlite:///./krikbuzz.db")
 
 def migrate(connection):

@@ -35,12 +35,12 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname === '/api' || url.pathname === '/ws' || url.pathname.startsWith('/docs') || url.pathname === '/openapi.json') return;
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
-        if (response.ok) {
+        if (response.ok && response.headers.get('content-type')?.includes('text/html')) {
           const cache = await caches.open(CACHE);
           // Store the new version only when all of its static assets are cached.
           await storeShell(cache, response.clone()).catch(()=>{});
@@ -66,12 +66,23 @@ self.addEventListener('fetch', event => {
 });
 
 
+let notificationQueue = Promise.resolve();
 self.addEventListener('push', event => {
   if (!event.data) return;
   const data = event.data.json();
-  event.waitUntil(self.registration.showNotification(data.title, {
-    body: data.body, tag: data.tag, icon: '/icon-192.png', badge: '/icon-192.png'
-  }));
+  if (typeof data.title !== 'string' || typeof data.body !== 'string' || !/^wicket-\d+$/.test(data.tag)) return;
+  notificationQueue = notificationQueue.catch(()=>{}).then(async()=>{
+    const cache = await caches.open('krikbuzz-push-seen-v1');
+    const key = new Request(new URL('/.push-seen/'+data.tag, self.location.origin));
+    if (await cache.match(key)) return;
+    await self.registration.showNotification(data.title, {
+      body: data.body, tag: data.tag, icon: '/icon-192.png', badge: '/icon-192.png'
+    });
+    await cache.put(key, new Response('shown'));
+    const keys = await cache.keys();
+    for (const old of keys.slice(0,Math.max(0,keys.length-128))) await cache.delete(old);
+  });
+  event.waitUntil(notificationQueue);
 });
 
 self.addEventListener('notificationclick', event => {

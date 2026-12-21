@@ -30,3 +30,7 @@ Phase 3 API: GET /api/ready reports {"status":"ready","seq":N} only when the sim
 - `POST /api/push/subscribe` requires the bearer token and a browser PushSubscription JSON containing `endpoint` and `keys` (`p256dh` and `auth`). Returns 201 with `{ "subscribed": true }`; unsupported endpoint/key returns 422, unavailable credentials return 503, conflicts/limits return 409.
 - `POST /api/push/unsubscribe` requires the bearer token and `{ "endpoint": "..." }`. Deletes only the authenticated user's subscription and returns `{ "subscribed": false }`.
 - Push payloads contain `title`, `body` and a delivery-specific `tag`. They represent committed wicket deliveries and expire after two minutes.
+
+## Final-round diagnostics
+
+`GET /api/admin/ai-metrics` requires an administrator bearer token. It returns process-scoped AI request counts, cumulative and maximum latency, successful/failed calls, quota-denied attempts and token totals, together with configured estimated TPM/RPM/RPD. It returns no credentials, prompts or chat text. Ask responses add a `source` label (`ai_tool` or `factual_fallback`) to the required answer and sequence fields; only stored match data is used to construct the answer.

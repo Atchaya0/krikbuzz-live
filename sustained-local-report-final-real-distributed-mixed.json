@@ -1,0 +1,87 @@
+{
+  "clients": 50,
+  "deliveries_per_client": 100,
+  "expected_events": 5000,
+  "received_events": 5000,
+  "missed_events": 0,
+  "duplicate_events": 0,
+  "out_of_order_events": 0,
+  "reconnect_attempts": 34,
+  "reconnect_successes": 34,
+  "replayed_events": 109,
+  "live_p50_ms": 31.046,
+  "live_p95_ms": 73.25800000000001,
+  "live_p99_ms": 154.777,
+  "live_max_ms": 326.916,
+  "max_delivery_interval_seconds": 2.798049,
+  "duration_seconds": 250.34399999992456,
+  "provider_mode": "real configured provider",
+  "database": "PostgreSQL",
+  "backend_instances": 2,
+  "redis": "real Redis pub/sub and Streams",
+  "redis_commands_delta": 5991,
+  "redis_used_memory_bytes": 7198856,
+  "api_status_counts": {
+    "GET /api/matches 200": 531,
+    "POST /api/matches/demo/predictions 201": 55,
+    "GET /api/matches/demo/leaderboard 200": 179,
+    "POST /api/matches/demo/chat 201": 87,
+    "POST /api/matches/demo/ask 200": 21,
+    "POST /api/auth/login 200": 10,
+    "POST /api/matches/demo/chat 503": 4
+  },
+  "api_latency_ms": {
+    "count": 887,
+    "p50": 15.88269998319447,
+    "p95": 1767.568700015545,
+    "max": 7543.731800047681
+  },
+  "db_query_latency_ms": {
+    "count": 3161,
+    "p50": 1.4986000023782253,
+    "p95": 10.373299941420555,
+    "max": 502.4802000261843
+  },
+  "process_cpu_percent": {
+    "count": 250,
+    "p50": 10.8,
+    "p95": 33.8,
+    "max": 139.6
+  },
+  "process_rss_mib": {
+    "count": 250,
+    "p50": 68.974609375,
+    "p95": 122.15625,
+    "max": 124.8984375
+  },
+  "persisted_counts": {
+    "chat_messages": 87,
+    "commentary": 98,
+    "predictions": 55,
+    "prediction_scores": 52,
+    "ai_marked_commentary": 80
+  },
+  "ai_provider_metrics": {
+    "interactive": {
+      "attempts": 91,
+      "succeeded": 91,
+      "failed": 0,
+      "quota_denied": 4,
+      "input_tokens": 12075,
+      "output_tokens": 0,
+      "total_latency_ms": 193454.00000037625,
+      "max_latency_ms": 7515.00000001397
+    },
+    "commentary": {
+      "attempts": 13,
+      "succeeded": 13,
+      "failed": 0,
+      "quota_denied": 3,
+      "input_tokens": 12822,
+      "output_tokens": 0,
+      "total_latency_ms": 28594.99999997206,
+      "max_latency_ms": 4344.000000040978
+    }
+  },
+  "process_metrics_scope": "independent Uvicorn app instances and load clients in same Python process"
+}

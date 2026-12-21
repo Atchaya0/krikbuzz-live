@@ -41,3 +41,25 @@ This gate distinguishes actual local evidence from live public verification. All
 Additional expenditure remains INR 0. The above changes supersede the individual Phase 3 statuses for G1, G2 and Web Push; actual external-provider and public hosting verification still remain open.
 
 The short two-instance TCP load run verified 400/400 deliveries for 50 clients with ten reconnects, max live latency 55.24ms. The browser notification fixture added a third passing browser workflow. Actual delivery to a device and sustained public testing remain pending.
+
+## Final gate (local only)
+
+| Requirement | Classification | Current evidence |
+|---|---|---|
+| M1 Auth and roles | VERIFIED | PostgreSQL regression, browser signup/login, server role checks |
+| M2 Simulated sequenced feed | VERIFIED | PostgreSQL tests, 100-delivery load interval 2.552s, six-hour contiguous soak; interrupted cadence described in TEST_REPORT |
+| M3 Replay and live latency | VERIFIED | Actual two-instance Redis/PostgreSQL TCP 5,000/5,000 under 65ms maximum, 34/34 reconnects |
+| M4 Predictions | VERIFIED | PostgreSQL races, frontend workflow, scoring and leaderboard tests |
+| M5 Chat | VERIFIED | Real Gemini moderation cases, rate limits, browser cross-session chat |
+| M6 Grounded AI | IMPLEMENTED BUT UNVERIFIED | 100/100 AI-assisted factual selections and real Ask tests; strict prose generation interpretation and sustained provider availability remain unverified |
+| M7 Product quality | VERIFIED | 7 browser/frontend tests, six viewport sizes, production build, accessibility basics; comprehensive assistive technology audit pending |
+| G1 Redis pub/sub scaling | VERIFIED | Shared PostgreSQL, Redis atomic Pub/Sub+Stream transport and two instances under load |
+| G2 Three innings highlights | VERIFIED | Persisted summary fixture and live model highlight selection |
+| Bonus PWA | VERIFIED | Browser offline cache and replay |
+| Bonus voice | VERIFIED | Developer personally tested local dictation, automated voice fixture |
+| Bonus push | IMPLEMENTED BUT UNVERIFIED | Encryption/worker fixtures pass; actual Chrome registration denied |
+| Docker production stack | IMPLEMENTED BUT UNVERIFIED | Compose validation passed; two registry CDN download failures blocked full build |
+| All public requirements | BLOCKED | Free hosting with stable URL and deployment verification need developer account and authorization |
+| Competition submission | BLOCKED | Requires explicit final developer approval |
+
+Everything above is scoped to local operation. No official live competition points have been assigned. See [FINAL_COMPLETION_REPORT.md](FINAL_COMPLETION_REPORT.md) and [COMPETITION_TRACEABILITY.md](COMPETITION_TRACEABILITY.md).

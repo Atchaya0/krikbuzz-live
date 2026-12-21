@@ -125,3 +125,34 @@ V3 isolated sustained benchmark passed both the one-second live threshold and th
 - 12–16: Describe where 100,000 fans would strain sockets, egress and database replay. Explain Redis pub/sub's transient nature and PostgreSQL's durable role. G1 remains gated; do not claim cross-instance fan-out.
 - 16–20: Walk through acceptance gate and actual audit evidence. Explain remaining external account and AI quota constraints without presenting speculative capacity as verified.
 
+
+## Final-round source and technical walkthrough addendum
+The personalized brief supplied on 21 December 2026 gives the 27 December 11:59 PM IST deadline and the exact 100-point mandatory rubric. See COMPETITION_TRACEABILITY.md. It requires Redis pub/sub as a goal, one-second public 50-client delivery with reconnect replay, and AI commentary per delivery. Public verification is intentionally deferred until after local completion.
+
+### Two-minute demo
+0:00-0:20 open the match centre and point out the live connection, current score, overs, runs and wicket sequence. 0:20-0:45 sign in and submit a prediction for the next over; show pending/settled prediction history. 0:45-1:10 show the scoreboard, innings highlights and leaderboard, then chat with a second browser. 1:10-1:35 ask the current run rate and reveal the answer source, or dictate the same question. 1:35-2:00 show the offline cached score, reconnect and explain why PostgreSQL replay returns missing deliveries. Show a wicket alert only after actual device verification.
+
+### Code exercises
+- Change the simulated delivery outcome in a test fixture and predict how legal-ball count, score and extras change. Run `pytest tests/test_cricket.py` and explain the difference between a wide and a dot ball.
+- Trace the sequence from `turn()` through PostgreSQL commit, Redis atomic stream append/pub-sub signal, hub clients and the browser. Demonstrate a reconnect starting at an earlier sequence and explain why replay starts from the database boundary.
+- Trace a submitted bucket through `score_predictions` and the unique prediction/score constraints. Explain why a completed partial over settles correctly and why an unstarted over is left unscored.
+- Show the `QuestionTool` and Decisions API candidate options; change a test fixture's returned choice and explain why only known facts are displayed. Explain the distinction between model-selected text and generated prose.
+- Show `/api/admin/ai-metrics` via admin bearer token. Explain process scope, safe counts/timing and why the quota gate uses atomic Redis reservations.
+- Demonstrate the service worker shell and public scoreboard cache; explain why API responses and auth data must not be cached by the service worker.
+
+### Additional technical questions
+66. Why use both Redis pub/sub and Streams? Pub/sub wakes each backend; Streams retain bounded transient event notifications, while PostgreSQL stores the complete replay.
+67. Why register the socket before reading the database boundary? A second backend can commit during the boundary read. Existing queued events at or below the boundary are ignored after replay.
+68. How are concurrent password requests bounded? Argon2 remains memory-hard; each backend admits one password hashing operation at a time to reduce CPU/RAM contention with live delivery.
+69. Why index completed deliveries? Summary lookup otherwise repeatedly scans every historical delivery's JSON. The final delivery flag is persisted on commit and indexed; the migration backfills earlier data.
+70. Why cache question tool selection only? A question's intent usually stays the same, but live scores change constantly. The actual answer always reads the latest stored data.
+71. What happens if Redis is interrupted? Shared rate limiting fails closed and connections are closed when the listener/send fails; the simulator can persist deliveries in PostgreSQL and clients reconnect/replay once Redis recovers.
+72. Does Redis contain all balls? No; its bounded stream is a transport aid. The permanent history is the deliveries table. Retaining all ball sequences is required.
+73. What if PostgreSQL is temporarily down? Committed rows remain durable, readiness fails, the simulator retries and resumes after recovery. The service cannot promise an uninterrupted 2.5-second cadence during a database failure.
+74. How is AI latency isolated? Commentary and summary workers acquire only their job/innings rows; simulation uses the separate match-state transaction and publishes immediately after it commits.
+75. How much AI quota is actually available? The developer's Free Tier dashboard showed Decision 2 with 200 RPM, 50k TPM and 10k RPD; Helium text generation showed 5 RPM, 250k TPM and 20 RPD. Decision 2 does not generate prose tokens. Application caps reserve interactive capacity and meter estimated token usage.
+76. What is the remaining AI limitation? A labelled factual fallback still occurs during provider failure or quota exhaustion. Real Decision 2 selects commentary from facts; strict generation of fresh prose for every ball has not been proven within the free generative quota.
+77. How do you validate moderation? The decision API returns a probability; only a sufficiently safe result is accepted. Unknown/invalid or failed provider responses cannot publish user text.
+78. How are push events made idempotent? The wicket's committed delivery ID is unique in the queue, the notification tag is sequence-specific, the service worker remembers recent displayed tags, and expired/invalid endpoints are removed. A crash between delivery and acknowledgment can still require a retry or cause a missed best-effort alert.
+79. Why serve frontend and API at one HTTPS origin? It simplifies deployment, cookies/credentials policy and WSS routes. Caddy can serve static assets and preserve the existing API paths; the browser service worker caches only the shell.
+80. What is the first bottleneck at 100,000 fans? Per-connection memory, network egress, replay queries and public infrastructure become major costs. We tested dozens of clients locally, not 100,000. Future work includes horizontally scaled ingress, sharded fan-out, backpressure, caching and actual load measurement.

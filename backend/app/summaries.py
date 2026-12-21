@@ -2,18 +2,13 @@ import asyncio
 
 import httpx
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from .ai import structured
+from .ai import structured, HighlightSelection
 from .live import require_match
 from .models import Delivery, Innings, InningsSummary, MatchCycle
 
 router = APIRouter()
-
-
-class HighlightSelection(BaseModel):
-    indices: list[int] = Field(min_length=3, max_length=3)
 
 
 def highlights(board):
@@ -35,7 +30,7 @@ async def summary_worker(app):
         async with app.state.sessions() as db:
             row = (await db.execute(select(Innings, Delivery).join(Delivery, Delivery.innings_id == Innings.id)
                 .outerjoin(InningsSummary, InningsSummary.innings_id == Innings.id)
-                .where(InningsSummary.innings_id.is_(None), Delivery.payload["scoreboard"]["status"].as_string() == "complete")
+                .where(InningsSummary.innings_id.is_(None), Delivery.innings_complete.is_(True))
                 .order_by(Delivery.seq.desc()).limit(1).with_for_update(of=Innings, skip_locked=True))).first()
             if row:
                 innings, delivery = row

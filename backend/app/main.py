@@ -3,18 +3,18 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 
-from .auth import router, bootstrap_admin, SlidingLimit, hasher
+from .auth import router, bootstrap_admin, SlidingLimit, hasher, admin_user
 from .config import Settings
 from .models import Base, MatchState
 from .live import Hub, router as live_router, seed, simulator
 from .predictions import router as predictions_router
-from .engagement import router as engagement_router
-from .ai import commentary_worker
+from .engagement import router as engagement_router, QuestionCache
+from .ai import commentary_worker, metrics_snapshot, quota_settings, token_limit
 from .distributed import Distributed, SharedLimit
 from .summaries import router as summary_router, summary_worker
 from .push import router as push_router, push_worker
@@ -44,6 +44,7 @@ def create_app(settings: Settings, *, initialize_schema=False, start_workers=Tru
             if initialize_schema:
                 async with engine.begin() as conn:
                     await conn.run_sync(Base.metadata.create_all)
+            app.state.password_work = asyncio.Semaphore(1)
             app.state.dummy_hash = await asyncio.to_thread(hasher.hash, "unused-credential")
             app.state.hub = Hub()
             app.state.stop_workers = asyncio.Event()
@@ -77,6 +78,7 @@ def create_app(settings: Settings, *, initialize_schema=False, start_workers=Tru
 
     app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
     app.state.settings = settings
+    app.state.question_cache = QuestionCache()
     app.state.signup_limit = SlidingLimit(10, 60)
     app.state.chat_limit = SlidingLimit(5, 10)
     app.state.ask_limit = SlidingLimit(10, 60)
@@ -89,6 +91,11 @@ def create_app(settings: Settings, *, initialize_schema=False, start_workers=Tru
     app.include_router(engagement_router)
     app.include_router(summary_router)
     app.include_router(push_router)
+
+    @app.get("/api/admin/ai-metrics")
+    async def ai_metrics(user=Depends(admin_user)):
+        rpm, rpd = quota_settings()
+        return {"scope": "current backend process", "requests": metrics_snapshot(), "limits": {"rpm": rpm, "rpd": rpd, "estimated_tpm": token_limit()}}
 
     @app.get("/api/health")
     async def health():

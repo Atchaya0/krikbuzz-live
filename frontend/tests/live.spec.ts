@@ -8,7 +8,7 @@ test('responsive live views, navigation, auth, prediction, ask and reconnection'
   await page.goto('/');
   await expect(page.locator('.connection')).toContainText('Live');
   await expect(page.locator('.score')).toBeVisible({timeout:15000});
-  for(const width of [320,390,768,1440]){
+  for(const width of [320,360,390,768,1024,1440]){
     await page.setViewportSize({width,height:900});
     await expect(page.locator('.hero')).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
@@ -30,7 +30,7 @@ test('responsive live views, navigation, auth, prediction, ask and reconnection'
   await page.getByRole('button',{name:'Ask the match',exact:true}).click();
   await page.getByRole('textbox',{name:'Question'}).fill('What is the current run rate?');
   await page.getByRole('button',{name:'Ask',exact:true}).click();
-  await expect(page.getByRole('status')).toContainText('Current run rate');
+  await expect(page.getByRole('status').filter({hasText:'Current run rate'})).toBeVisible();
   await page.evaluate(async()=>{await navigator.serviceWorker.ready});
   await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
   await expect.poll(()=>page.evaluate(()=>Object.keys(localStorage).some(key=>key.startsWith('krikbuzz-score-v1:')))).toBe(true);
@@ -103,10 +103,10 @@ test('voice controls and text fallback with browser API fixture',async ({page})=
   await page.getByRole('button',{name:'Start voice input'}).click();
   await expect(page.getByRole('textbox',{name:'Question'})).toHaveValue('What is the current run rate?');
   await page.getByRole('button',{name:'Ask',exact:true}).click();
-  await expect(page.getByRole('status')).toContainText('Current run rate');
+  await expect(page.getByRole('status').filter({hasText:'Current run rate'})).toBeVisible();
   await page.getByRole('textbox',{name:'Question'}).fill('How many extras?');
   await page.getByRole('button',{name:'Ask',exact:true}).click();
-  await expect(page.getByRole('status')).toContainText('extras');
+  await expect(page.getByRole('status').filter({hasText:'extras'})).toBeVisible();
 });
 
 
@@ -142,7 +142,11 @@ test('wicket alert subscription and service worker notification fixture',async (
     const sw=self as unknown as ServiceWorkerGlobalScope;
     const observed:unknown[]=[];
     Object.defineProperty(sw.registration,'showNotification',{value:async (...args:unknown[])=>{observed.push(args)},configurable:true});
-    sw.dispatchEvent(new PushEvent('push',{data:JSON.stringify({title:'Wicket!',body:'Fixture wicket',tag:'wicket-1'})}));
+    const data=JSON.stringify({title:'Wicket!',body:'Fixture wicket',tag:'wicket-1'});
+    sw.dispatchEvent(new PushEvent('push',{data}));
+    sw.dispatchEvent(new PushEvent('push',{data}));
+    for(let i=0;i<40&&observed.length===0;i++) await new Promise(resolve=>setTimeout(resolve,50));
+    await new Promise(resolve=>setTimeout(resolve,200));
     if(JSON.stringify(observed)!==JSON.stringify([['Wicket!',{body:'Fixture wicket',tag:'wicket-1',icon:'/icon-192.png',badge:'/icon-192.png'}]]))throw new Error('Expected service worker notification was not displayed');
   });
 });

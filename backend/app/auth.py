@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from .models import User
 
 router = APIRouter(prefix="/api/auth")
-hasher = PasswordHasher()
+hasher = PasswordHasher(parallelism=2)
 bearer = HTTPBearer(auto_error=False)
 
 
@@ -93,7 +93,8 @@ async def admin_user(user: User = Depends(current_user)):
 @router.post("/signup", status_code=201)
 async def signup(data: Signup, request: Request):
     await request.app.state.signup_limit.check(request.client.host)
-    password_hash = await asyncio.to_thread(hasher.hash, data.password)
+    async with request.app.state.password_work:
+        password_hash = await asyncio.to_thread(hasher.hash, data.password)
     async with request.app.state.sessions() as session:
         user = User(email=str(data.email).lower(), name=data.name.strip(),
                     password_hash=password_hash, role="fan")
@@ -114,7 +115,8 @@ async def login(data: Login, request: Request):
     async with request.app.state.sessions() as session:
         user = await session.scalar(select(User).where(User.email == str(data.email).lower()))
     try:
-        valid = await asyncio.to_thread(hasher.verify, user.password_hash if user else request.app.state.dummy_hash, data.password)
+        async with request.app.state.password_work:
+            valid = await asyncio.to_thread(hasher.verify, user.password_hash if user else request.app.state.dummy_hash, data.password)
     except (VerifyMismatchError, VerificationError):
         valid = False
     if not user or not valid:

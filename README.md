@@ -2,7 +2,7 @@
 
 AI-powered real-time T20 cricket match centre built for India AI Open 2026. The live demo persists deliveries and match state, serves ordered WebSocket replay, supports authenticated fan predictions and chat, and implements grounded AI features.
 
-**Phase 3 status:** Python 3.12 backend, PostgreSQL, production browser and synthetic mixed load checks passed. Real Gemini and public deployment require a confirmed free-tier key and eligible free cloud account. Additional budget is INR 0. See [acceptance gate](ACCEPTANCE_GATE.md).
+**Final-round status:** PostgreSQL-backed simulation, Redis distributed delivery, verified Gemini Decisions AI, predictions, chat, innings highlights, PWA and voice features are implemented. The review application runs locally. Public deployment, official live marks and actual device push verification remain pending. Additional expenditure is INR 0. See [competition traceability](COMPETITION_TRACEABILITY.md) and [test report](TEST_REPORT.md).
 
 ## Local setup
 Use Python 3.12 and Node 22 for fresh environments. From the project root:
@@ -55,17 +55,17 @@ Phase 3 mixed PostgreSQL workload delivered 5,000/5,000 events across 50 clients
 - [Walkthrough](WALKTHROUGH_PREPARATION.md)
 - [AI usage](AI_USAGE.md)
 
-Single-instance architecture is the verified target. Redis cross-instance fan-out, AI innings summaries and bonus functionality remain future work pending mandatory verification. No competition submission or paid hosting purchase occurred.
+Redis cross-instance delivery, AI innings highlights and bonus implementations have since been added. See the Phase 4 and final-round evidence for their current verification status. No competition submission or paid hosting purchase occurred.
 
 ## Phase 3
-The project now has a nominal 2.5-second delivery schedule, deadline-based simulator, mixed PostgreSQL workload benchmark, quota-aware AI batching, production Python 3.12 audit and PWA offline scorecard. [ZERO_COST_DEPLOYMENT.md](ZERO_COST_DEPLOYMENT.md) supersedes the earlier paid-hosting decision; strict additional budget is INR 0. The local PWA demonstrates reload/recovery using cached public data, with voice controls available where the browser supports them. Real Gemini and cloud account setup are pending.
+The project now has a nominal 2.5-second delivery schedule, deadline-based simulator, mixed PostgreSQL workload benchmark, quota-aware AI batching, production Python 3.12 audit and PWA offline scorecard. [ZERO_COST_DEPLOYMENT.md](ZERO_COST_DEPLOYMENT.md) supersedes the earlier paid-hosting decision; strict additional budget is INR 0. The local PWA demonstrates reload/recovery using cached public data, with voice controls available where the browser supports them. Real Gemini Decisions was verified in the final round. Cloud account setup is deferred.
 
 Use `backend/inspect_gemini.py` after configuring the ignored AI_API_KEY to list provider model availability. For mixed PostgreSQL load, install backend requirements, use a fresh migrated TEST_DATABASE_URL and run `python tests/load_mixed.py` from backend. Set MIXED_FIXTURE_AI=1 strictly for a synthetic benchmark; omit to invoke the real configured provider. This tool can consume API quota.
 
 
 ## Phase 4 local development
 
-The optional `REDIS_URL` enables Redis Streams fan-out across backend processes, shared auth/chat/ask limits and a shared AI request budget. PostgreSQL remains the durable source for sequence replay, scoreboards, chat, predictions and highlights. Both Compose files now include an internal Redis service with append-only persistence. For local Windows development, a dedicated Redis container can be started without publishing it to the LAN:
+The optional `REDIS_URL` enables Redis pub/sub with Streams recovery across backend processes, shared auth/chat/ask limits and a shared AI request budget. PostgreSQL remains the durable source for sequence replay, scoreboards, chat, predictions and highlights. Both Compose files now include an internal Redis service with append-only persistence. For local Windows development, a dedicated Redis container can be started without publishing it to the LAN:
 
 ```powershell
 docker run -d --name krikbuzz-live-review-redis -p 127.0.0.1:56379:6379 -v krikbuzz-live-review-redis:/data redis:7-alpine redis-server --appendonly yes
@@ -93,3 +93,12 @@ Web Push needs stable VAPID keys. Run `python backend/setup_vapid.py --subject m
 ### Phase 4 verification
 
 `TEST_DATABASE_URL` must point to a freshly migrated dedicated PostgreSQL database. `TEST_REDIS_URL` must point to an isolated Redis test database, separate from the running application's Redis database. Run `python -m pytest -q tests -rs` from `backend`. The live provider tests remain opt-in. See TEST_REPORT.md for recorded evidence.
+
+
+## Final-round competition preparation
+
+The personalized brief's submission deadline is 27 December 2026 at 11:59 PM IST. [COMPETITION_TRACEABILITY.md](COMPETITION_TRACEABILITY.md) covers all seven mandatory items, two goals, three bonus features and the official point weights. Local evidence cannot award official live marks. [deploy/LOCAL_AND_VM_GUIDE.md](deploy/LOCAL_AND_VM_GUIDE.md) includes configuration, backup and recovery. The source tree uses React/Vite, FastAPI, SQLAlchemy/Alembic, PostgreSQL, Redis and Gemini Decisions or optional generative Gemini/Groq.
+
+For the verified Google AI Studio Free Tier, use `AI_PROVIDER=gemini_decision`, `AI_MODEL=gemini-decision-2`, `AI_MAX_RPM=120`, `AI_MAX_RPD=8000`, `AI_MAX_TPM=40000`; check each account's own dashboard before using these values. Decision 2 selects grounded lines/facts and does not generate text tokens. The model's actual 10,000 RPD allowance can cover batched decisions; the confirmed generative Helium model has only 20 RPD. All fallback lines are labelled. Measure actual coverage and do not assume every delivery receives generated prose.
+
+With two freshly migrated PostgreSQL/Redis test databases set `MIXED_DISTRIBUTED=1`, `TEST_DATABASE_URL`, `TEST_REDIS_URL`, `PYTHONPATH` to backend and `MIXED_REPORT_REVISION` to a unique report name. Set `MIXED_FIXTURE_AI=1` for a synthetic provider run; omit only when a confirmed remaining free quota permits real provider requests. Run `python tests/load_mixed.py` from backend. This opens 50 real WebSockets across two independent applications, expects 5,000 deliveries, and sends auth, match, prediction, leaderboard, chat and Ask requests. Actual raw JSON results remain in the repository, including failed latency attempts.

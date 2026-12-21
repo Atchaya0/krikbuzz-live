@@ -9,6 +9,12 @@ from redis.exceptions import RedisError
 
 
 STREAM = "krikbuzz:events:v1"
+CHANNEL = "krikbuzz:live:v1"
+PUBLISH_SCRIPT = """
+local id = redis.call('XADD', KEYS[1], 'MAXLEN', '~', 5000, '*', 'event', ARGV[1])
+redis.call('PUBLISH', KEYS[2], id)
+return id
+"""
 LIMIT_SCRIPT = """
 local now = redis.call('TIME')
 local ms = now[1]*1000 + math.floor(now[2]/1000)
@@ -32,7 +38,7 @@ class Distributed:
 
     async def send(self, hub, message):
         try:
-            await self.redis.xadd(STREAM, {"event": json.dumps(message, separators=(",", ":"))}, maxlen=5000, approximate=True)
+            await self.redis.eval(PUBLISH_SCRIPT, 2, STREAM, CHANNEL, json.dumps(message, separators=(",", ":")))
         except RedisError:
             # Committed state remains available through PostgreSQL replay.
             hub.disconnect_all()
@@ -40,11 +46,18 @@ class Distributed:
     async def listen(self, app):
         while not app.state.stop_workers.is_set():
             try:
-                batches = await self.redis.xread({STREAM: self.cursor}, count=128, block=1000)
-                for _, events in batches:
-                    for cursor, fields in events:
-                        app.state.hub.publish(json.loads(fields["event"]))
-                        self.cursor = cursor
+                async with self.redis.pubsub() as pubsub:
+                    await pubsub.subscribe(CHANNEL)
+                    while not app.state.stop_workers.is_set():
+                        # Pub/sub wakes every backend promptly; Stream recovery also covers
+                        # a missed notification or a reconnect before the subscription is active.
+                        batches = await self.redis.xread({STREAM: self.cursor}, count=128)
+                        for _, events in batches:
+                            for cursor, fields in events:
+                                app.state.hub.publish(json.loads(fields["event"]))
+                                self.cursor = cursor
+                        if not batches:
+                            await pubsub.get_message(ignore_subscribe_messages=True, timeout=1)
             except (RedisError, ValueError, KeyError):
                 app.state.hub.disconnect_all()
                 await asyncio.sleep(1)

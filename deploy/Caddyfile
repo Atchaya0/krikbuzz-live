@@ -6,5 +6,13 @@
         X-Frame-Options DENY
         -Server
     }
-    reverse_proxy backend:8000
+    @api path /api /api/* /ws /docs /docs/* /openapi.json
+    handle @api {
+        reverse_proxy backend:8000
+    }
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
 }

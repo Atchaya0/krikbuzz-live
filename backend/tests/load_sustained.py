@@ -20,7 +20,9 @@ from app.main import create_app
 
 async def benchmark(uri, baseline, count=100):
     rng = random.Random(2026)
-    pauses = {i: (rng.randrange(12, 75), rng.uniform(7, 11)) for i in range(0, 50, 3)}
+    distributed = isinstance(uri, (tuple, list))
+    endpoints = uri if distributed else [uri]
+    pauses = {i: [(rng.randrange(12, 40), rng.uniform(7, 11)), (rng.randrange(55, 75), rng.uniform(7, 11))] if distributed else [(rng.randrange(12, 75), rng.uniform(7, 11))] for i in range(0, 50, 3)}
     expected = baseline + count
     latencies, replay_latencies, delivery_times = [], [], {}
     reconnect_attempts = reconnect_successes = duplicates = out_of_order = 0
@@ -28,12 +30,15 @@ async def benchmark(uri, baseline, count=100):
     async def fan(i):
         nonlocal reconnect_attempts, reconnect_successes, duplicates, out_of_order
         last = baseline
-        pause = pauses.get(i)
+        pending_pauses = pauses.get(i, [])
+        connection_number = 0
         while last < expected:
             reconnecting = last > baseline
             if reconnecting:
                 reconnect_attempts += 1
-            async with websockets.connect(f"{uri}?matchId=demo&since={last}", open_timeout=15) as ws:
+            endpoint = endpoints[(i+connection_number)%len(endpoints)]
+            connection_number += 1
+            async with websockets.connect(f"{endpoint}?matchId=demo&since={last}", open_timeout=15) as ws:
                 first = True
                 while last < expected:
                     event = json.loads(await asyncio.wait_for(ws.recv(), 15))
@@ -57,10 +62,10 @@ async def benchmark(uri, baseline, count=100):
                         replay_latencies.append(elapsed)
                     else:
                         latencies.append(elapsed)
-                    if pause and last == baseline + pause[0]:
+                    if pending_pauses and last == baseline + pending_pauses[0][0]:
+                        _, seconds = pending_pauses.pop(0)
                         await ws.close()
-                        await asyncio.sleep(pause[1])
-                        pause = None
+                        await asyncio.sleep(seconds)
                         break
         return last
 
