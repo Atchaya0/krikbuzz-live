@@ -22,3 +22,6 @@
 - AI uses allowlisted routing and deterministic verified commentary candidates. Provider compatibility and coverage remain untested without credentials.
 - UI currently has live updates, commentary, predictions, scorecard, fan chat and Q&A. Browser accessibility, offline persistence, prediction countdown, comprehensive prediction states and innings summaries need work.
 - Hosting, cost, uptime, credentials, public repository and final competition verification remain.
+
+## Phase 2 tracker
+The [acceptance gate](ACCEPTANCE_GATE.md) is the authoritative status matrix. The Phase 1 pending fields above are historical. PostgreSQL 18 integration, frontend production build and Chrome browser workflow are locally verified. Real AI key, sustained latency threshold under workload, public hosting and optional features remain pending.

@@ -28,3 +28,14 @@ Local backend includes authentication, live demo, ordered replay, predictions, c
 ## Frontend
 From frontend run npm ci, then npm run dev. Set VITE_API_URL to the backend URL if it differs from http://localhost:8000. See DEPLOYMENT.md for Docker Compose and hosting configuration.
 
+
+## Phase 2 evidence
+
+See [acceptance gate](ACCEPTANCE_GATE.md) and [audit](AUDIT_REPORT.md) for statuses and blockers. The Windows Rollup native module issue was resolved with the official Node WASM package. Run `npm ci`, `npm run lint`, and `npm run build` under frontend. For isolated browser tests, build then run `python run_browser_tests.py` under backend after installing Playwright and Chrome/Chromium. In this repository's local verification environment add .deps and backend to PYTHONPATH if dependencies were installed there. The PostgreSQL 18 test passed; use a dedicated freshly migrated database and TEST_DATABASE_URL to repeat it.
+
+### Actual browser screenshots
+![Desktop screenshot](docs/screenshots/live-1440.png)
+
+[320px](docs/screenshots/live-320.png) · [390px](docs/screenshots/live-390.png) · [768px](docs/screenshots/live-768.png)
+
+Production hosting has not been purchased or deployed. Gemini credentials and live AI verification are pending. See DEPLOYMENT.md for budget, quota and secure configuration. The earlier Phase 1 status statements are superseded by Phase 2 evidence in ACCEPTANCE_GATE.md.

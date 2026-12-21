@@ -18,3 +18,5 @@
 Signup returns 201; duplicates and locked predictions are 409. Validation and moderation rejection return 422. Missing/invalid credentials return 401, fan admin access 403, rate limits 429 and unavailable moderation 503. All chat text is treated as untrusted.
 
 Prediction buckets are 0–5, 6–10, 11+. Adjacent buckets earn 3 points; equal bucket earns 10 and opposite edge earns 0. A partial final over is scored on its accumulated runs. An upcoming over that never begins has no scoring record.
+
+Phase 2 additions: POST prediction accepts optional cycle to reject stale submissions across match cycles. GET /api/matches/demo/predictions with Bearer authentication returns the user's latest 100 predictions, including cycle, innings, over, bucket, points and pending/scored status. WebSocket replayed ball events include replay=true; a negative/future cursor or unauthorized Origin is rejected.
