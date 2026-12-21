@@ -37,6 +37,7 @@ async def ranks(db, match_id):
              "correct": r[4], "accuracy": round(100*r[4]/r[3], 1)} for i,r in enumerate(rows)]
 
 class PredictionInput(BaseModel):
+    cycle: int | None = Field(default=None, ge=1)
     innings: int = Field(ge=1, le=2)
     over: int = Field(ge=1, le=20)
     bucket: Literal["0-5", "6-10", "11+"]
@@ -50,6 +51,8 @@ async def submit(match_id: str, data: PredictionInput, request: Request, user=De
             state = row.snapshot
             if not state or state["status"] != "live" or data.innings != state["innings"]:
                 raise HTTPException(409, "Innings unavailable")
+            if data.cycle is not None and data.cycle != state["cycle"]:
+                raise HTTPException(409, "Match cycle has changed")
             target = state["legal_balls"]//6+1 + int(state["over_started"])
             if data.over != target or target > 20:
                 raise HTTPException(409, "Prediction window locked")
@@ -67,4 +70,19 @@ async def leaderboard(match_id: str, request: Request):
     require_match(match_id)
     async with request.app.state.sessions() as db:
         return {"leaderboard": await ranks(db, match_id)}
+
+
+@router.get("/api/matches/{match_id}/predictions")
+async def personal_predictions(match_id: str, request: Request, user=Depends(current_user)):
+    require_match(match_id)
+    async with request.app.state.sessions() as db:
+        rows = (await db.execute(select(Prediction, PredictionScore, Innings.number, MatchCycle.number)
+            .outerjoin(PredictionScore, PredictionScore.prediction_id == Prediction.id)
+            .join(Innings, Innings.id == Prediction.innings_id)
+            .join(MatchCycle, MatchCycle.id == Innings.cycle_id)
+            .where(Prediction.user_id == user.id, MatchCycle.match_id == match_id)
+            .order_by(Prediction.id.desc()).limit(100))).all()
+        return {"predictions": [{"id": p.id, "cycle": cycle, "innings": innings,
+            "over": p.over, "bucket": p.bucket, "points": score.points if score else None,
+            "status": "scored" if score else "pending"} for p, score, innings, cycle in rows]}
 

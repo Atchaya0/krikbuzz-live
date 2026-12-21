@@ -1,9 +1,11 @@
 import asyncio
+import logging
 from datetime import datetime, timedelta, timezone
 from contextlib import suppress
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from .auth import admin_user
 from .cricket import deliver, new_innings, random_outcome, scoreboard, TEAM_NAMES, TEAMS
@@ -44,7 +46,10 @@ async def turn(app, *, force=False):
         async with app.state.sessions() as db:
             row = await db.scalar(select(MatchState).where(MatchState.match_id == DEMO).with_for_update())
             now = datetime.now(timezone.utc)
-            if not force and row.next_delivery.replace(tzinfo=timezone.utc) > now:
+            due = row.next_delivery
+            if due.tzinfo is None:
+                due = due.replace(tzinfo=timezone.utc)
+            if not force and due > now:
                 return
             state = row.snapshot
             if not state or state["status"] == "complete":
@@ -82,8 +87,8 @@ async def turn(app, *, force=False):
             if settled:
                 await score_predictions(db, row.innings_id, ball["over"], ball["over_total"])
             await db.commit()
+            app.state.hub.publish(payload)
             leaders = await ranks(db, DEMO) if settled else None
-        app.state.hub.publish(payload)
         if leaders is not None:
             app.state.hub.publish({"type":"leaderboard", "leaderboard":leaders})
         return payload
@@ -91,16 +96,23 @@ async def turn(app, *, force=False):
 
 async def simulator(app):
     while True:
-        await turn(app)
+        try:
+            await turn(app)
+        except SQLAlchemyError as exc:
+            logging.getLogger(__name__).warning("Simulator database operation failed: %s", type(exc).__name__)
+            await asyncio.sleep(1)
         await asyncio.sleep(.1)
 
 
-async def replay(app, since, boundary=None):
+async def replay(app, since, boundary=None, limit=None):
     async with app.state.sessions() as db:
         query = select(Delivery, Commentary).outerjoin(Commentary, Commentary.delivery_id == Delivery.id).where(Delivery.match_id == DEMO, Delivery.seq > since)
         if boundary is not None:
             query = query.where(Delivery.seq <= boundary)
-        rows = (await db.execute(query.order_by(Delivery.seq))).all()
+        query = query.order_by(Delivery.seq)
+        if limit is not None:
+            query = query.limit(limit)
+        rows = (await db.execute(query)).all()
         results = []
         for row, comment in rows:
             results.append({**row.payload, **({"commentary":comment.text, "ai_generated":comment.ai_generated} if comment else {})})
@@ -138,22 +150,30 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
     if matchId != DEMO or since < 0 or (origin and origin not in ws.app.state.settings.origins):
         await ws.close(code=1008)
         return
-    await ws.accept()
     hub = ws.app.state.hub
     queue = asyncio.Queue(maxsize=128)
     async with hub.lock:
-        hub.clients.add(queue)
         async with ws.app.state.sessions() as db:
             boundary = (await db.get(MatchState, DEMO)).seq
+        if since > boundary:
+            await ws.close(code=1008)
+            return
+        hub.clients.add(queue)
+    await ws.accept()
     async def receive():
         while True:
             await ws.receive_text()
     receiver = asyncio.create_task(receive())
     last = since
     try:
-        for ball in await replay(ws.app, since, boundary):
-            await asyncio.wait_for(ws.send_json(ball), timeout=1)
-            last = ball["seq"]
+        while last < boundary:
+            page = await replay(ws.app, last, boundary, limit=128)
+            if not page or page[0]["seq"] != last + 1:
+                await ws.close(code=1012)
+                return
+            for ball in page:
+                await asyncio.wait_for(ws.send_json({**ball, "replay": True}), timeout=1)
+                last = ball["seq"]
         while True:
             task = asyncio.create_task(queue.get())
             done, _ = await asyncio.wait({receiver, task}, timeout=15, return_when=asyncio.FIRST_COMPLETED)

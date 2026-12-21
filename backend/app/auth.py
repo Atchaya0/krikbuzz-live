@@ -60,7 +60,10 @@ def decode_token(token, secret):
     try:
         data = jwt.decode(token, secret, algorithms=["HS256"], issuer="krikbuzz-live",
                           options={"require": ["exp", "iat", "sub", "iss"]})
-        return int(data["sub"])
+        user_id = int(data["sub"])
+        if not 0 < user_id <= 2147483647:
+            raise ValueError("Invalid user ID")
+        return user_id
     except (jwt.InvalidTokenError, ValueError, TypeError):
         raise HTTPException(401, "Invalid or expired token", headers={"WWW-Authenticate": "Bearer"})
 

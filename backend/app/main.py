@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 import asyncio
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,7 +16,16 @@ from .engagement import router as engagement_router
 from .ai import commentary_worker
 
 
-def create_app(settings: Settings, *, initialize_schema=False):
+async def supervise(worker, app):
+    while True:
+        try:
+            await worker(app)
+        except Exception as exc:
+            logging.getLogger(__name__).error("%s failed: %s", worker.__name__, type(exc).__name__)
+            await asyncio.sleep(2)
+
+
+def create_app(settings: Settings, *, initialize_schema=False, start_workers=True):
     @asynccontextmanager
     async def lifespan(app):
         engine = create_async_engine(settings.database_url, pool_pre_ping=True)
@@ -32,14 +42,14 @@ def create_app(settings: Settings, *, initialize_schema=False):
             await bootstrap_admin(app)
             app.state.hub = Hub()
             await seed(app)
-            task = asyncio.create_task(simulator(app))
-            worker = asyncio.create_task(commentary_worker(app))
+            tasks = [asyncio.create_task(supervise(worker, app))
+                     for worker in (simulator, commentary_worker)] if start_workers else []
             try:
                 yield
             finally:
-                task.cancel()
-                worker.cancel()
-                await asyncio.gather(task, worker, return_exceptions=True)
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
         finally:
             await engine.dispose()
 
@@ -47,6 +57,7 @@ def create_app(settings: Settings, *, initialize_schema=False):
     app.state.settings = settings
     app.state.signup_limit = SlidingLimit(10, 60)
     app.state.chat_limit = SlidingLimit(5, 10)
+    app.state.ask_limit = SlidingLimit(10, 60)
     app.state.login_limit = SlidingLimit(10, 60)
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.origins),
                        allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])

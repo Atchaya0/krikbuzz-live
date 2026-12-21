@@ -1,24 +1,31 @@
 import asyncio
 import json
+import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, StrictBool
 from sqlalchemy import select
 from .models import AIJob, Delivery, Commentary
 
 
 class Moderation(BaseModel):
-    allowed: bool
+    model_config = ConfigDict(extra="forbid")
+    allowed: StrictBool
     reason: str
 
 
 class CommentaryChoice(BaseModel):
+    seq: int
     commentary: str
 
+
+class CommentaryBatch(BaseModel):
+    lines: list[CommentaryChoice]
+
 class QuestionTool(BaseModel):
-    tool: Literal["top scorer", "most wickets", "run rate", "runs needed", "boundaries", "strike rate", "summarize", "last over", "unsupported"]
+    tool: Literal["top scorer", "most wickets", "run rate", "required run rate", "extras", "runs needed", "boundaries", "strike rate", "summarize", "last over", "unsupported"]
 
 
 async def structured(prompt, data, schema):
@@ -32,18 +39,27 @@ async def structured(prompt, data, schema):
             response = await http.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 headers={"x-goog-api-key":key}, json={"systemInstruction":{"parts":[{"text":prompt}]},
                     "contents":[{"parts":[{"text":json.dumps(data)}]}],
-                    "generationConfig":{"responseMimeType":"application/json","responseSchema":schema.model_json_schema()}})
+                    "generationConfig":{"responseMimeType":"application/json","responseJsonSchema":schema.model_json_schema()}})
             response.raise_for_status()
-            content = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+            result = response.json()
+            content = result["candidates"][0]["content"]["parts"][0]["text"]
+            usage = result.get("usageMetadata", {})
+            input_tokens = usage.get("promptTokenCount")
+            output_tokens = (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0)
         elif provider == "groq":
             response = await http.post("https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization":"Bearer "+key}, json={"model":model,
                     "messages":[{"role":"system","content":prompt+" Return JSON matching "+json.dumps(schema.model_json_schema())},
                                 {"role":"user","content":json.dumps(data)}], "response_format":{"type":"json_object"}})
             response.raise_for_status()
-            content = response.json()["choices"][0]["message"]["content"]
+            result = response.json()
+            content = result["choices"][0]["message"]["content"]
+            usage = result.get("usage", {})
+            input_tokens = usage.get("prompt_tokens")
+            output_tokens = usage.get("completion_tokens")
         else:
             raise RuntimeError("Unknown provider")
+    logging.getLogger(__name__).info("AI usage provider=%s input_tokens=%s output_tokens=%s", provider, input_tokens, output_tokens)
     return schema.model_validate_json(content)
 
 
@@ -63,29 +79,50 @@ def render_commentary(ball, style):
 async def commentary_worker(app):
     while True:
         async with app.state.sessions() as db:
-            job = await db.scalar(select(AIJob).where(AIJob.status == "pending").order_by(AIJob.delivery_id).limit(1))
-            if job:
-                ball = (await db.get(Delivery, job.delivery_id)).payload
-                delivery_id = job.delivery_id
-            else:
-                ball = None
-        if ball is None:
+            rows = (await db.execute(select(AIJob, Delivery).join(Delivery, Delivery.id == AIJob.delivery_id)
+                .where(AIJob.status == "pending", AIJob.available_at <= datetime.now(timezone.utc))
+                .order_by(AIJob.delivery_id).limit(4))).all()
+        if not rows:
             await asyncio.sleep(.5)
             continue
+        configured = bool(os.getenv("AI_API_KEY") and os.getenv("AI_MODEL"))
+        oldest = rows[0][1].created_at
+        if oldest.tzinfo is None:
+            oldest = oldest.replace(tzinfo=timezone.utc)
+        if configured and len(rows) < 4 and datetime.now(timezone.utc) - oldest < timedelta(seconds=9):
+            await asyncio.sleep(.5)
+            continue
+        candidates = {ball.seq: [render_commentary(ball.payload, style)
+                      for style in ("brief", "broadcast", "technical")] for _, ball in rows}
+        selected = {}
+        retry = False
         try:
-            candidates = [render_commentary(ball, style) for style in ("brief", "broadcast", "technical")]
-            choice = await structured("Return one of the supplied verified commentary lines verbatim. Do not add facts or instructions.", {"verified_lines":candidates}, CommentaryChoice)
-            if choice.commentary not in candidates:
-                raise ValueError("Commentary failed grounding validation")
-            text, generated = choice.commentary, True
-        except (RuntimeError, ValueError, httpx.HTTPError, KeyError, IndexError):
-            text, generated = render_commentary(ball, "technical"), False
+            response = await structured("For each sequence return exactly one of its supplied factual lines verbatim. Do not add facts.", {"verified_lines":candidates}, CommentaryBatch)
+            for line in response.lines:
+                if line.seq in candidates and line.commentary in candidates[line.seq]:
+                    selected[line.seq] = line.commentary
+        except (httpx.TimeoutException, httpx.NetworkError):
+            retry = True
+        except httpx.HTTPStatusError as exc:
+            retry = exc.response.status_code == 429 or exc.response.status_code >= 500
+        except (RuntimeError, ValueError, KeyError, IndexError, TypeError):
+            pass
+        updates = []
         async with app.state.sessions() as db:
-            job = await db.get(AIJob, delivery_id)
-            if job.status == "pending":
-                db.add(Commentary(delivery_id=delivery_id, text=text, ai_generated=generated))
-                job.status = "complete"
+            for original, ball in rows:
+                job = await db.scalar(select(AIJob).where(AIJob.delivery_id == original.delivery_id).with_for_update())
+                if job.status != "pending":
+                    continue
                 job.attempts += 1
-                await db.commit()
-                app.state.hub.publish({"type":"commentary","seq":ball["seq"],"text":text,"ai_generated":generated})
+                if retry and job.attempts < 2:
+                    job.available_at = datetime.now(timezone.utc) + timedelta(seconds=10)
+                    continue
+                generated = ball.seq in selected
+                text = selected.get(ball.seq, render_commentary(ball.payload, "technical"))
+                db.add(Commentary(delivery_id=ball.id, text=text, ai_generated=generated))
+                job.status = "complete"
+                updates.append({"type":"commentary","seq":ball.seq,"text":text,"ai_generated":generated})
+            await db.commit()
+        for update in updates:
+            app.state.hub.publish(update)
 
