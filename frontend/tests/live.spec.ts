@@ -30,8 +30,20 @@ test('responsive live views, navigation, auth, prediction, ask and reconnection'
   await page.getByRole('textbox',{name:'Question'}).fill('What is the current run rate?');
   await page.getByRole('button',{name:'Ask',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Current run rate');
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready});
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>Object.keys(localStorage).some(key=>key.startsWith('krikbuzz-score-v1:')))).toBe(true);
+  const shell=await page.evaluate(async()=>{
+    const cache=await caches.open('krikbuzz-shell-v2');
+    return (await cache.keys()).map(request=>new URL(request.url).pathname);
+  });
+  expect(shell.some(path=>path.endsWith('.js')&&path.startsWith('/assets/'))).toBeTruthy();
   await context.setOffline(true);
   await expect(page.locator('.connection')).toContainText(/Offline|Reconnecting|Connecting/,{timeout:25000});
+  await page.goto('/?offline=1',{waitUntil:'domcontentloaded'});
+  await expect(page.locator('.score')).toBeVisible();
+  await expect(page.locator('.sync-status')).toContainText('Cached score');
+  await expect(page.locator('.live-tag')).toContainText('STALE');
   await context.setOffline(false);
   await expect(page.locator('.connection')).toContainText('Live',{timeout:25000});
   await page.getByRole('button',{name:'Sign out'}).click();
@@ -66,4 +78,32 @@ test('real moderated fan chat crosses independent browser sessions',async ({brow
   }finally{
     await Promise.all(contexts.map(context=>context.close()));
   }
+});
+
+test('voice controls and text fallback with browser API fixture',async ({page})=>{
+  await page.addInitScript(()=>{
+    class RecognitionFixture {
+      lang='';
+      interimResults=false;
+      onresult:((event:any)=>void)|null=null;
+      onerror:((event:any)=>void)|null=null;
+      onend:(()=>void)|null=null;
+      start(){
+        this.onresult?.({results:[[{transcript:'What is the current run rate?'}]]});
+        setTimeout(()=>this.onend?.(),20);
+      }
+      abort(){this.onend?.()}
+    }
+    Object.defineProperty(window,'SpeechRecognition',{value:RecognitionFixture,configurable:true});
+  });
+  await page.goto('/');
+  await expect(page.locator('.score')).toBeVisible({timeout:15000});
+  await page.getByRole('button',{name:'Ask the match',exact:true}).click();
+  await page.getByRole('button',{name:'Start voice input'}).click();
+  await expect(page.getByRole('textbox',{name:'Question'})).toHaveValue('What is the current run rate?');
+  await page.getByRole('button',{name:'Ask',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('Current run rate');
+  await page.getByRole('textbox',{name:'Question'}).fill('How many extras?');
+  await page.getByRole('button',{name:'Ask',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('extras');
 });

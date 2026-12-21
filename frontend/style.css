@@ -13,3 +13,21 @@ article>div:nth-child(3){overflow-wrap:anywhere}
   .buckets button{padding:8px}
 }
 .leader-accuracy{display:block;font-size:11px;color:#9babb8;font-weight:400;margin-top:4px}.prediction-window{font-size:12px;color:#70e4ae!important;margin:6px 0 12px}
+.sync-status{font-size:11px;color:#adc5b7;margin:10px 0 0}
+.hero .live-tag{white-space:nowrap}
+@media(max-width:720px){
+  nav{margin:12px 0}
+  nav button{padding:13px 12px}
+  .score{font-variant-numeric:tabular-nums}
+  .panel table{font-size:12px}
+  .sync-status{font-size:10px}
+}
+@media(max-width:720px){
+  nav{gap:0;overflow:visible;white-space:normal}
+  nav button{flex:1;min-width:0;min-height:46px;padding:8px 4px;font-size:11px;line-height:1.25}
+  .grid[data-tab="Live feed"] .primary,.grid[data-tab="Live feed"] aside,
+  .grid[data-tab="Predictions"] .primary,.grid[data-tab="Predictions"] aside{display:contents}
+  .grid[data-tab="Live feed"] .prediction-panel,.grid[data-tab="Predictions"] .prediction-panel{order:-1}
+  .grid[data-tab="Live feed"] .primary .panel,.grid[data-tab="Predictions"] .primary .panel{order:0}
+  .grid[data-tab="Live feed"] aside .panel:not(.prediction-panel),.grid[data-tab="Predictions"] aside .panel:not(.prediction-panel){order:1}
+}
