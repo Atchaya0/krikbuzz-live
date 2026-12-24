@@ -11,3 +11,7 @@ dist/
 .local/
 frontend/test-results/
 frontend/playwright-report/
+completed-paper/
+.env
+.env.*
+!.env.example

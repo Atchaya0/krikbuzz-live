@@ -4,7 +4,7 @@ import {Activity, Radio, MessageCircle, Trophy, Zap, ArrowUpRight, Send, LogIn, 
 import './style.css';
 import {mergeChat, nextPredictionOver, sequenceDisposition} from './match-utils';
 
-const API = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/,'');
+const API = (import.meta.env.VITE_API_URL || (import.meta.env.PROD ? window.location.origin : 'http://localhost:8000')).replace(/\/$/,'');
 const MATCH = '/api/matches/demo';
 const request = async (path:string, body?:object, token?:string) => {
   const res = await fetch(API+path, {method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});

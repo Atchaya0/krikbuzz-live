@@ -1,10 +1,12 @@
 from contextlib import asynccontextmanager
 import asyncio
 import logging
+from pathlib import Path
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 
@@ -118,6 +120,10 @@ def create_app(settings: Settings, *, initialize_schema=False, start_workers=Tru
             raise
         except Exception:
             raise HTTPException(503,"Database unavailable")
+
+    static_dir = Path(__file__).resolve().parents[1] / "static"
+    if static_dir.is_dir():
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")
 
     return app
 
