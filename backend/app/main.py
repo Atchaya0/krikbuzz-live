@@ -122,6 +122,8 @@ def create_app(settings: Settings, *, initialize_schema=False, start_workers=Tru
             raise HTTPException(503,"Database unavailable")
 
     static_dir = Path(__file__).resolve().parents[1] / "static"
+    if not static_dir.is_dir():
+        static_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
     if static_dir.is_dir():
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")
 

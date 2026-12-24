@@ -5,12 +5,12 @@ from datetime import datetime, timedelta, timezone
 from contextlib import suppress
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
-from sqlalchemy import select
+from sqlalchemy import select, delete, func
 from sqlalchemy.exc import SQLAlchemyError
 
 from .auth import admin_user
 from .cricket import deliver, new_innings, random_outcome, scoreboard, TEAM_NAMES, TEAMS
-from .models import Match, MatchState, MatchCycle, Innings, Player, Delivery, AIJob, Commentary, PushEvent
+from .models import Match, MatchState, MatchCycle, Innings, Player, Delivery, AIJob, Commentary, PushEvent, Prediction, PredictionScore, InningsSummary
 
 router = APIRouter()
 DEMO = "demo"
@@ -48,6 +48,28 @@ class Hub:
                 queue.put_nowait(event)
 
 
+async def prune_old_cycles(db, current_number):
+    """Keep the active demo cycle and two completed cycles; sequence stays monotonic."""
+    if current_number <= 3:
+        return
+    cycles = select(MatchCycle.id).where(MatchCycle.match_id == DEMO, MatchCycle.number <= current_number - 3)
+    innings = select(Innings.id).where(Innings.cycle_id.in_(cycles))
+    deliveries = select(Delivery.id).where(Delivery.innings_id.in_(innings))
+    predictions = select(Prediction.id).where(Prediction.innings_id.in_(innings))
+    for model, key, ids in (
+        (AIJob, AIJob.delivery_id, deliveries),
+        (Commentary, Commentary.delivery_id, deliveries),
+        (PushEvent, PushEvent.delivery_id, deliveries),
+        (PredictionScore, PredictionScore.prediction_id, predictions),
+        (Prediction, Prediction.innings_id, innings),
+        (InningsSummary, InningsSummary.innings_id, innings),
+        (Delivery, Delivery.innings_id, innings),
+        (Innings, Innings.cycle_id, cycles),
+        (MatchCycle, MatchCycle.id, cycles),
+    ):
+        await db.execute(delete(model).where(key.in_(ids)))
+
+
 async def seed(app):
     async with app.state.sessions() as db:
         if not await db.get(Match, DEMO):
@@ -81,6 +103,7 @@ async def turn(app, *, force=False):
                     await db.flush()
                     state = new_innings(cycle.number)
                     cycle_id = cycle.id
+                    await prune_old_cycles(db, cycle.number)
                 else:
                     first = await db.get(Innings, row.innings_id)
                     cycle_id = first.cycle_id
@@ -168,6 +191,10 @@ async def matches(request: Request):
 @router.get("/api/matches/{match_id}/balls")
 async def balls(match_id: str, request: Request, since: int = Query(0, ge=0)):
     require_match(match_id)
+    async with request.app.state.sessions() as db:
+        oldest = await db.scalar(select(func.min(Delivery.seq)).where(Delivery.match_id == DEMO))
+    if oldest is not None and since < oldest - 1:
+        raise HTTPException(410, "Ball history has expired; reconnect from the latest match sequence")
     return {"balls": await replay(request.app, since)}
 
 
@@ -191,13 +218,14 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
         try:
             async with ws.app.state.sessions() as db:
                 boundary = (await db.get(MatchState, DEMO)).seq
+                oldest = await db.scalar(select(func.min(Delivery.seq)).where(Delivery.match_id == DEMO))
         except SQLAlchemyError:
             hub.clients.discard(queue)
             await ws.close(code=1013)
             return
-        if since > boundary:
+        if since > boundary or (oldest is not None and since < oldest - 1):
             hub.clients.discard(queue)
-            await ws.close(code=1008)
+            await ws.close(code=4009 if oldest is not None and since < oldest - 1 else 1008)
             return
     await ws.accept()
     async def receive():
