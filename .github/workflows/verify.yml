@@ -28,6 +28,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
       - run: pip install pip-audit
       - run: pip-audit -r requirements.txt
       - run: python -m pytest -q tests
