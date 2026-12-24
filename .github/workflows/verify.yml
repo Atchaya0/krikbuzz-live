@@ -66,3 +66,23 @@ jobs:
       - run: python ../backend/run_browser_tests.py
         env:
           PLAYWRIGHT_CHANNEL: chromium
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag krikbuzz-live:verify .
+      - run: |
+          docker run --detach --name krikbuzz-verify --publish 18000:8000 \
+            --env JWT_SECRET=ci-only-random-looking-secret-with-more-than-32-characters \
+            --env DATABASE_URL=sqlite+aiosqlite:///./ci.db \
+            krikbuzz-live:verify
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:18000/api/health | grep -q '"status":"ok"'; then
+              curl --fail --silent http://localhost:18000/ | grep -qi '<html'
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs krikbuzz-verify
+          exit 1
