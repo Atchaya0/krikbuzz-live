@@ -62,7 +62,7 @@ test('real moderated fan chat crosses independent browser sessions',async ({brow
   try{
     const pages=await Promise.all(contexts.map(c=>c.newPage()));
     for(const [i,page] of pages.entries()){
-      await page.goto('http://localhost:5173');
+      await page.goto('/');
       await page.getByRole('button',{name:'Sign in'}).click();
       await page.getByRole('button',{name:'New here? Create account'}).click();
       await page.getByRole('textbox',{name:'Name'}).fill('Chat Fan '+i);
