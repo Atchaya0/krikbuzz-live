@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 
@@ -125,7 +126,12 @@ def create_app(settings: Settings, *, initialize_schema=False, start_workers=Tru
     if not static_dir.is_dir():
         static_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
     if static_dir.is_dir():
-        app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")
+        app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
+        for name, url in (("index.html", "/"), ("sw.js", "/sw.js"),
+                          ("manifest.webmanifest", "/manifest.webmanifest"),
+                          ("icon-192.png", "/icon-192.png"), ("icon-512.png", "/icon-512.png")):
+            app.add_api_route(url, lambda file=static_dir / name: FileResponse(file),
+                              methods=["GET"], include_in_schema=False)
 
     return app
 
