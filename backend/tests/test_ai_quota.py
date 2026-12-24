@@ -78,3 +78,28 @@ async def test_commentary_fallback_persists_and_broadcasts_without_blocking(tmp_
                 break
         else:
             pytest.fail("Persisted fallback update not broadcast")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("groq_status", [429, 503])
+async def test_groq_failure_uses_gemini_without_reusing_groq_key(monkeypatch, groq_status):
+    monkeypatch.setenv("AI_PROVIDER", "groq")
+    monkeypatch.setenv("AI_API_KEY", "groq-test-key")
+    monkeypatch.setenv("AI_MODEL", "groq-test-model")
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-test-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-test-model")
+    monkeypatch.setattr(ai, "quota", ai.QuotaGate())
+    seen = []
+    def handler(request):
+        seen.append((request.url.host, request.headers.get("Authorization"), request.headers.get("x-goog-api-key")))
+        if request.url.host == "api.groq.com":
+            return httpx.Response(groq_status, json={"error": "temporary"})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"allowed":true,"reason":"safe"}'}]}}]})
+    original = httpx.AsyncClient
+    monkeypatch.setattr(ai.httpx, "AsyncClient", lambda **kwargs: original(transport=httpx.MockTransport(handler), **kwargs))
+    verdict = await ai.moderate("A good cricket shot")
+    assert verdict.allowed is True
+    assert [row[0] for row in seen] == ["api.groq.com", "generativelanguage.googleapis.com"]
+    assert seen[0][1] == "Bearer groq-test-key" and seen[0][2] is None
+    assert seen[1][1] is None and seen[1][2] == "gemini-test-key"
+    assert ai.quota.cooldown_until == 0

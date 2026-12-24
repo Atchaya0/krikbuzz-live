@@ -146,8 +146,9 @@ async def provider_cooldown():
 
 
 async def structured(prompt, data, schema, *, purpose="interactive"):
-    key = os.getenv("AI_API_KEY")
-    model = os.getenv("AI_MODEL")
+    provider = os.getenv("AI_PROVIDER", "gemini")
+    key = os.getenv("GROQ_API_KEY") or os.getenv("AI_API_KEY") if provider == "groq" else os.getenv("GEMINI_API_KEY") or os.getenv("AI_API_KEY")
+    model = os.getenv("GROQ_MODEL") or os.getenv("AI_MODEL") if provider == "groq" else os.getenv("GEMINI_MODEL") or os.getenv("AI_MODEL")
     if not key or not model:
         raise RuntimeError("AI provider not configured")
     stats = provider_metrics[purpose]
@@ -185,6 +186,18 @@ async def structured(prompt, data, schema, *, purpose="interactive"):
 
 async def call_provider(prompt, data, schema, key, model, prepared=None):
     provider = os.getenv("AI_PROVIDER", "gemini")
+    try:
+        return await call_single_provider(provider, prompt, data, schema, key, model, prepared)
+    except Exception:
+        fallback_key = os.getenv("GEMINI_API_KEY")
+        fallback_model = os.getenv("GEMINI_MODEL")
+        if provider != "groq" or not fallback_key or not fallback_model:
+            raise
+        logging.getLogger(__name__).warning("Groq unavailable; trying Gemini fallback")
+        return await call_single_provider("gemini", prompt, data, schema, fallback_key, fallback_model)
+
+
+async def call_single_provider(provider, prompt, data, schema, key, model, prepared=None):
     compact_data = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     if provider == "gemini_decision":
         from .decisions import call_decisions
@@ -209,7 +222,7 @@ async def call_provider(prompt, data, schema, key, model, prepared=None):
                 headers={"Authorization":"Bearer "+key}, json={"model":model,
                     "messages":[{"role":"system","content":prompt+" Return JSON matching "+json.dumps(schema.model_json_schema())},
                                 {"role":"user","content":compact_data}], "response_format":{"type":"json_object"}})
-            if response.status_code == 429:
+            if response.status_code == 429 and not (os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_MODEL")):
                 await provider_cooldown()
             response.raise_for_status()
             result = response.json()
@@ -255,7 +268,7 @@ async def process_commentary(app, batch_size, batch_wait):
             .order_by(AIJob.delivery_id).limit(batch_size).with_for_update(of=AIJob, skip_locked=True))).all()
         if not rows:
             return None
-        configured = bool(os.getenv("AI_API_KEY") and os.getenv("AI_MODEL"))
+        configured = bool((os.getenv("AI_API_KEY") and os.getenv("AI_MODEL")) or (os.getenv("GROQ_API_KEY") and os.getenv("GROQ_MODEL")) or (os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_MODEL")))
         oldest = rows[0][1].created_at
         if oldest.tzinfo is None:
             oldest = oldest.replace(tzinfo=timezone.utc)
