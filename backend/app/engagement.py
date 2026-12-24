@@ -5,7 +5,7 @@ import hashlib
 import os
 from collections import OrderedDict
 from time import monotonic
-from sqlalchemy import select
+from sqlalchemy import select, delete
 from .auth import current_user
 from .live import require_match
 from .models import ChatMessage, User, MatchState, Delivery
@@ -65,6 +65,12 @@ async def chat(match_id: str, data: ChatInput, request: Request, user=Depends(cu
     async with request.app.state.sessions() as db:
         message = ChatMessage(match_id=match_id, user_id=user.id, text=text)
         db.add(message)
+        await db.flush()
+        oldest_kept = await db.scalar(select(ChatMessage.id).where(ChatMessage.match_id == match_id)
+                                      .order_by(ChatMessage.id.desc()).offset(999).limit(1))
+        if oldest_kept is not None:
+            await db.execute(delete(ChatMessage).where(ChatMessage.match_id == match_id,
+                                                       ChatMessage.id < oldest_kept))
         await db.commit()
         payload = message_payload(message,user)
     await request.app.state.hub.send(payload)

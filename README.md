@@ -106,3 +106,5 @@ With two freshly migrated PostgreSQL/Redis test databases set `MIXED_DISTRIBUTED
 Read the [final completion report](FINAL_COMPLETION_REPORT.md) for the 36 passing backend tests, 7 passing browser/frontend tests, actual two-instance real-provider throughput, security evidence, remaining limitations and deployment checklist.
 
 For Groq primary with Gemini fallback, set AI_PROVIDER=groq, AI_API_KEY and AI_MODEL for Groq, plus GEMINI_API_KEY and GEMINI_MODEL. The second provider is tried when the first request or schema validation fails. Keys belong only in environment variables.
+
+Storage policy: three demo cycles, 1,000 recent chat messages and 100,000 accounts. Old replay cursors return HTTP 410 or WebSocket close code 4009. PostgreSQL storage must be monitored because physical database size includes indexes and managed-service overhead.

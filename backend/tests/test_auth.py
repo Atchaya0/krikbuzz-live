@@ -76,3 +76,15 @@ def test_login_limit(client):
     for _ in range(10):
         assert client.post("/api/auth/login", json={"email": "unknown@example.com", "password": "bad"}).status_code == 401
     assert client.post("/api/auth/login", json={"email": "unknown@example.com", "password": "bad"}).status_code == 429
+
+
+def test_registration_capacity(tmp_path, monkeypatch):
+    from app import auth
+    monkeypatch.setattr(auth, "MAX_USERS", 1)
+    settings = Settings("sqlite+aiosqlite:///" + (tmp_path / "capacity.db").as_posix(),
+                        "local-test-secret-longer-than-thirty-two-characters", ("http://localhost:5173",))
+    with TestClient(create_app(settings, initialize_schema=True, start_workers=False)) as client:
+        for index, expected in ((1, 201), (2, 503)):
+            response = client.post("/api/auth/signup", json={"email":f"capacity{index}@example.com",
+                "name":"Fan", "password":"SecurePassword12345"})
+            assert response.status_code == expected

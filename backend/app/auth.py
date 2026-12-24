@@ -9,10 +9,10 @@ from argon2.exceptions import VerifyMismatchError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 
-from .models import User
+from .models import User, MatchState
 
 router = APIRouter(prefix="/api/auth")
 hasher = PasswordHasher(parallelism=2)
@@ -90,6 +90,9 @@ async def admin_user(user: User = Depends(current_user)):
     return user
 
 
+MAX_USERS = 100000
+
+
 @router.post("/signup", status_code=201)
 async def signup(data: Signup, request: Request):
     await request.app.state.signup_limit.check(request.client.host)
@@ -100,6 +103,10 @@ async def signup(data: Signup, request: Request):
                     password_hash=password_hash, role="fan")
         if not user.name:
             raise HTTPException(422, "Name cannot be blank")
+        await session.scalar(select(MatchState).where(MatchState.match_id == "demo").with_for_update())
+        count = await session.scalar(select(func.count()).select_from(User))
+        if count >= MAX_USERS:
+            raise HTTPException(503, "Registration capacity reached")
         session.add(user)
         try:
             await session.commit()
