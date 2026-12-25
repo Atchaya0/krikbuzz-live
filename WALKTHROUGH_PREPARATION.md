@@ -10,8 +10,8 @@
 8. **Why does AI not block the feed?** turn() persists a job and publishes without calling the provider. commentary_worker processes pending jobs separately.
 9. **What happens during provider failures?** Chat rejects with 503. Commentary uses a labelled factual template. Ask currently uses deterministic facts.
 10. **What happens after restart?** MatchState and Delivery retain the scoreboard and sequences. Pending AI jobs are stored in the database.
-11. **What is the multi-instance limitation?** PostgreSQL locks state but the Hub and rate limiter are process-local. A single instance is required for complete broadcast until Redis integration is validated.
-12. **What remains to prove?** PostgreSQL concurrency, public WSS, cross-instance Redis, load latency over a real network, AI provider behavior and browser end-to-end tests.
+11. **How do multiple instances work?** With REDIS_URL set, committed events fan out through Redis pub/sub and a bounded Stream, rate limits are shared, and PostgreSQL remains the durable record. Without Redis the Hub and limiters are per process. The provided single-container Dockerfile runs without Redis.
+12. **What remains to prove?** Public HTTPS/WSS, latency and uptime over a real network, the commentary writer against the real model, and device push delivery.
 
 13. **What does a legal ball mean here?** cricket.deliver increments legal_balls unless outcome is Wd or Nb.
 14. **What does a no-ball score?** The simplified model awards one extra and does not count a legal delivery.
@@ -23,7 +23,7 @@
 20. **How is the target calculated?** live.turn sets the second innings target to first innings score plus one.
 21. **How are ties represented?** With equal scores at the end of innings two, cricket.deliver sets the result to Match tied.
 22. **How does the simulator run without fans?** main.py creates its task in the app lifespan independent of socket count.
-23. **What is the delivery interval?** A persisted next_delivery deadline is set to 2.7 seconds ahead; the loop checks every 100 ms.
+23. **What is the delivery interval?** turn() stores next_delivery 2.5 seconds ahead (DELIVERY_INTERVAL); simulator() sleeps until that deadline instead of polling.
 24. **Why persist next_delivery?** It allows a restarted instance to honor the last stored delivery cadence.
 25. **What makes ball identity durable?** Delivery has a unique match_id and seq constraint; MatchState holds the next sequence base.
 26. **What happens when a new cycle starts?** turn inserts a new MatchCycle and Innings while retaining MatchState.seq.
@@ -151,8 +151,17 @@ The personalized brief supplied on 21 December 2026 gives the 27 December 11:59 
 73. What if PostgreSQL is temporarily down? Committed rows remain durable, readiness fails, the simulator retries and resumes after recovery. The service cannot promise an uninterrupted 2.5-second cadence during a database failure.
 74. How is AI latency isolated? Commentary and summary workers acquire only their job/innings rows; simulation uses the separate match-state transaction and publishes immediately after it commits.
 75. How much AI quota is actually available? The developer's Free Tier dashboard showed Decision 2 with 200 RPM, 50k TPM and 10k RPD; Helium text generation showed 5 RPM, 250k TPM and 20 RPD. Decision 2 does not generate prose tokens. Application caps reserve interactive capacity and meter estimated token usage.
-76. What is the remaining AI limitation? A labelled factual fallback still occurs during provider failure or quota exhaustion. Real Decision 2 selects commentary from facts; strict generation of fresh prose for every ball has not been proven within the free generative quota.
+76. **What is the remaining AI limitation?** Fresh prose is limited by the free daily quota, so it is written only while fans are connected. Other balls use model-selected or fallback lines, labelled as such. The fact check is a rule list and cannot prove every sentence true.
 77. How do you validate moderation? The decision API returns a probability; only a sufficiently safe result is accepted. Unknown/invalid or failed provider responses cannot publish user text.
 78. How are push events made idempotent? The wicket's committed delivery ID is unique in the queue, the notification tag is sequence-specific, the service worker remembers recent displayed tags, and expired/invalid endpoints are removed. A crash between delivery and acknowledgment can still require a retry or cause a missed best-effort alert.
 79. Why serve frontend and API at one HTTPS origin? It simplifies deployment, cookies/credentials policy and WSS routes. Caddy can serve static assets and preserve the existing API paths; the browser service worker caches only the shell.
 80. What is the first bottleneck at 100,000 fans? Per-connection memory, network egress, replay queries and public infrastructure become major costs. We tested dozens of clients locally, not 100,000. Future work includes horizontally scaled ingress, sharded fan-out, backpressure, caching and actual load measurement.
+
+## Commentary writer and match insights
+
+81. **How is commentary generated?** commentary_worker batches pending balls. If fans are connected, writer.write_lines sends only the delivery facts to the writing model. Each returned line passes grounded(); failures go to the existing verified-line path.
+82. **How do you stop invented commentary?** grounded() requires the batter or bowler by name and rejects other players, unknown numbers, a wrong outcome word, and details the simulator never records (shot types, field positions, dismissal modes).
+83. **Can that check be fooled?** Yes. It is a list of rules, not a proof. A claim phrased in words it does not list could pass. The alternative, fixed templates, is safe but repetitive.
+84. **Why only write while someone watches?** A ball every 2.5 seconds is about 34,000 a day, far beyond the free request quota. COMMENTARY_MAX_RPM and COMMENTARY_MAX_RPD cap spending per backend process.
+85. **How is the win chance worked out?** chaseWinChance in match-utils.ts compares expected runs (about 1.46 a ball, limited by wickets left) with runs needed, and puts the margin through a logistic curve. It is an estimate matched to this simulator, not a trained model.
+86. **Where does the over chart come from?** cricket.deliver keeps overs_log and partnership in the match snapshot; live.turn carries the first innings into the second. They are extra scoreboard fields, so the original API shape is unchanged.

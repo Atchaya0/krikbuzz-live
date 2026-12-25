@@ -4,6 +4,12 @@ AI-powered real-time T20 cricket match centre built for India AI Open 2026. The 
 
 **Final-round status:** PostgreSQL-backed simulation, Redis distributed delivery, verified Gemini Decisions AI, predictions, chat, innings highlights, PWA and voice features are implemented. The review application runs locally. Public deployment, official live marks and actual device push verification remain pending. Additional expenditure is INR 0. See [competition traceability](COMPETITION_TRACEABILITY.md) and [test report](TEST_REPORT.md).
 
+## Match insights and written commentary
+
+The match centre shows a chase win estimate (or projected score), partnership, the current over, runs per over against the first innings, and a banner for fours, sixes and wickets.
+
+Set `COMMENTARY_MODEL` (for example a Gemini Flash-Lite model with free quota in your project) to have commentary written while fans are connected. Every line is fact-checked against the delivery; rejected lines and quota or provider failures fall back to verified lines. Run `python try_writer.py` from `backend` to try one real request.
+
 ## Local setup
 Use Python 3.12 and Node 22 for fresh environments. From the project root:
 

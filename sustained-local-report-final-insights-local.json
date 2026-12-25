@@ -1,0 +1,73 @@
+{
+  "clients": 50,
+  "deliveries_per_client": 100,
+  "expected_events": 5000,
+  "received_events": 5000,
+  "missed_events": 0,
+  "duplicate_events": 0,
+  "out_of_order_events": 0,
+  "reconnect_attempts": 34,
+  "reconnect_successes": 34,
+  "replayed_events": 109,
+  "live_p50_ms": 9.955,
+  "live_p95_ms": 12.716999999999999,
+  "live_p99_ms": 14.05,
+  "live_max_ms": 76.194,
+  "max_delivery_interval_seconds": 2.50504,
+  "duration_seconds": 249.602365373,
+  "provider_mode": "synthetic fixture, not real Gemini",
+  "database": "PostgreSQL",
+  "backend_instances": 2,
+  "redis": "real Redis pub/sub and Streams",
+  "redis_commands_delta": 3801,
+  "redis_used_memory_bytes": 1725120,
+  "api_status_counts": {
+    "GET /api/matches 200": 792,
+    "POST /api/matches/demo/predictions 201": 64,
+    "GET /api/matches/demo/leaderboard 200": 264,
+    "POST /api/matches/demo/chat 201": 132,
+    "POST /api/matches/demo/ask 200": 28,
+    "POST /api/auth/login 200": 16
+  },
+  "api_transport_errors": [],
+  "api_latency_ms": {
+    "count": 1296,
+    "p50": 5.261885500019048,
+    "p95": 172.1635959999901,
+    "max": 331.6928799999914
+  },
+  "commentary_coverage": {
+    "benchmark_deliveries": 100,
+    "commentary_persisted": 100,
+    "ai_assisted": 100,
+    "factual_fallback": 0,
+    "pending": 0
+  },
+  "db_query_latency_ms": {
+    "count": 4109,
+    "p50": 0.4160260000105609,
+    "p95": 1.9458719999931873,
+    "max": 8.522237000022415
+  },
+  "process_cpu_percent": {
+    "count": 250,
+    "p50": 3.0,
+    "p95": 9.0,
+    "max": 111.2
+  },
+  "process_rss_mib": {
+    "count": 250,
+    "p50": 131.302734375,
+    "p95": 140.828125,
+    "max": 261.03515625
+  },
+  "persisted_counts": {
+    "chat_messages": 132,
+    "commentary": 101,
+    "predictions": 64,
+    "prediction_scores": 60,
+    "ai_marked_commentary": 101
+  },
+  "ai_provider_metrics": {},
+  "process_metrics_scope": "independent Uvicorn app instances and load clients in same Python process"
+}

@@ -99,3 +99,10 @@ Final full backend rerun after the push encryption regression was added: **28 pa
 - Real Web Push registration attempted in isolated Chrome with notification permission reported granted; browser returned `Registration failed - permission denied`. VAPID/encryption and browser fixture pass, actual closed-tab/device delivery remains blocked.
 - Docker production Compose configuration validates. Actual local build attempted twice; Docker Hub CDN registry downloads failed (DNS resolution then EOF), so full Caddy TLS/container smoke remains unverified. Local native PostgreSQL, Redis, FastAPI and built frontend are running and verified independently.
 - Public HTTPS/WSS, deployment and public 50-client benchmark remain pending. Spending ₹0.
+
+## After the match insights, commentary writer and Ask changes (25 December 2026)
+
+- Backend with real PostgreSQL 16 and Redis: 62 passed, 8 live-provider cases skipped (Python 3.13, Linux).
+- Browser and frontend: 7 passed, 1 live-provider chat case skipped.
+- Two-instance load test, 50 WebSocket clients, synthetic AI fixture: 5,000/5,000 events, none missed, duplicated or out of order, 34/34 reconnects, p95 12.7 ms, maximum 76.2 ms, maximum ball interval 2.505 s. Raw result: sustained-local-report-final-insights-local.json.
+- Not verified: the commentary writer against a real model, the Docker image build, public network latency and uptime.
