@@ -14,7 +14,8 @@ def new_innings(cycle=1, innings=1, target=None):
             "striker": 0, "non_striker": 1, "next_batter": 2, "over_runs": 0, "over_started": False,
             "batters": [{"name": name, "runs": 0, "balls": 0, "fours": 0, "sixes": 0, "status": "not out" if i < 2 else "yet to bat"} for i, name in enumerate(TEAMS[batting])],
             "bowlers": [{"name": name, "runs": 0, "balls": 0, "wickets": 0} for name in TEAMS[bowling][-5:]],
-            "recent": [], "status": "live", "result": None}
+            "recent": [], "overs_log": [], "previous_overs": [], "partnership": {"runs": 0, "balls": 0},
+            "status": "live", "result": None}
 
 
 def scoreboard(state):
@@ -63,6 +64,17 @@ def deliver(previous, outcome):
             state["striker"] = state["next_batter"]
             state["batters"][state["striker"]]["status"] = "not out"
             state["next_batter"] += 1
+    # .setdefault keeps snapshots saved before these fields existed working.
+    overs = state.setdefault("overs_log", [])
+    if not overs or overs[-1]["over"] != over:
+        overs.append({"over": over, "runs": 0, "wickets": 0})
+    overs[-1]["runs"] += runs
+    overs[-1]["wickets"] += int(wicket)
+    stand = state.setdefault("partnership", {"runs": 0, "balls": 0})
+    stand["runs"] += runs
+    stand["balls"] += int(legal)
+    if wicket:
+        state["partnership"] = {"runs": 0, "balls": 0}
     name = batter["name"]
     if batter_runs % 2:
         state["striker"], state["non_striker"] = state["non_striker"], state["striker"]

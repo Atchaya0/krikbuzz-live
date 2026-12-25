@@ -108,6 +108,7 @@ async def turn(app, *, force=False):
                     first = await db.get(Innings, row.innings_id)
                     cycle_id = first.cycle_id
                     state = new_innings(previous["cycle"], 2, previous["runs"]+1)
+                    state["previous_overs"] = previous.get("overs_log", [])
                 innings = Innings(cycle_id=cycle_id, number=state["innings"], batting_team=state["batting_team"])
                 db.add(innings)
                 await db.flush()

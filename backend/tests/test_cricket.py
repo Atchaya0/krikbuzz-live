@@ -26,3 +26,15 @@ def test_all_out():
     for _ in range(10):
         s, _ = deliver(s, "W")
     assert s["wickets"] == 10 and s["status"] == "complete"
+
+
+def test_over_log_and_partnership_follow_deliveries():
+    from app.cricket import new_innings, deliver
+    state = new_innings()
+    for outcome in ["4", "Wd", "1", "0", "0", "0", "0", "6"]:
+        state, _ = deliver(state, outcome)
+    assert state["overs_log"] == [{"over": 1, "runs": 6, "wickets": 0}, {"over": 2, "runs": 6, "wickets": 0}]
+    assert state["partnership"] == {"runs": 12, "balls": 7}
+    state, _ = deliver(state, "W")
+    assert state["partnership"] == {"runs": 0, "balls": 0}
+    assert state["overs_log"][-1]["wickets"] == 1

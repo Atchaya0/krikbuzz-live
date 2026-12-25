@@ -58,3 +58,29 @@ article>div:nth-child(3){overflow-wrap:anywhere}
 .answer-card small { color:#91d4b5; font-size:11px; }
 .answer-card p { color:#e5f5ed; }
 @media(max-width:480px) { .match-detail-row { margin-top:12px; } .score { letter-spacing:-1px; } .text-button { font-size:10px; } }
+
+
+/* Match insights and live moments */
+.hero { position:relative; overflow:hidden; }
+.moment { position:absolute; right:24px; top:18px; padding:8px 20px; border-radius:8px; font:800 28px 'Barlow Condensed',Arial,sans-serif; letter-spacing:2px; pointer-events:none; animation:moment 2.4s ease both; }
+.moment.boundary { background:#56e2a0; color:#08261a; }
+.moment.wicket { background:#d8495a; color:#fff; }
+@keyframes moment { 0% { opacity:0; transform:scale(.6); } 12% { opacity:1; transform:scale(1.08); } 20% { transform:scale(1); } 80% { opacity:1; } 100% { opacity:0; } }
+.win-labels { display:flex; justify-content:space-between; gap:10px; font-size:12px; margin-bottom:8px; }
+.win-labels b { font-size:18px; }
+.win-bar { height:10px; border-radius:6px; background:#7a4a63; overflow:hidden; }
+.win-bar span { display:block; height:100%; background:#56d89d; transition:width .6s ease; }
+.stat-row { display:flex; gap:36px; margin-top:12px; }
+.stat-row small, .this-over small { color:#9babb8; font-size:11px; letter-spacing:.6px; }
+.stat-row strong { display:block; font-size:28px; font-variant-numeric:tabular-nums; }
+.stat-row em { font-size:14px; font-style:normal; color:#9babb8; }
+.panel p.estimate-note { font-size:11px; margin:10px 0; }
+.this-over { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+.legend { float:right; font-weight:400; font-size:11px; color:#8395a5; }
+.over-chart { width:100%; height:auto; display:block; }
+.over-chart .bar { fill:#56d89d; }
+.over-chart .bar.previous { fill:#3d5566; }
+.over-chart .fall { fill:#f0697a; }
+.over-chart text { fill:#8395a5; font-size:10px; }
+@media (max-width:720px) { .moment { right:12px; top:12px; font-size:22px; padding:6px 14px; } }
+@media (prefers-reduced-motion:reduce) { .moment { animation:none; } .win-bar span { transition:none; } }
