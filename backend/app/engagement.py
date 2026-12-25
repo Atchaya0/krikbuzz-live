@@ -11,6 +11,7 @@ from .live import require_match
 from .models import ChatMessage, User, MatchState, Delivery
 from .ai import moderate, structured, QuestionTool
 from .cricket import scoreboard
+from .ask import direct_answer
 
 router = APIRouter()
 
@@ -122,6 +123,11 @@ async def ask(match_id: str, data: AskInput, request: Request):
     require_match(match_id)
     await request.app.state.ask_limit.check(request.client.host)
     question = data.question
+    async with request.app.state.sessions() as db:
+        current = await db.get(MatchState, match_id)
+        direct = direct_answer(question, current.snapshot)
+        if direct is not None:
+            return {"answer":direct, "seq":current.seq, "source":"factual_fallback"}
     source = "factual_fallback"
     cache = request.app.state.question_cache
     key = cache.key(question)
