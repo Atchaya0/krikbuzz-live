@@ -49,6 +49,7 @@ function App(){
   useEffect(()=>{
     let cancelled=false, timer:number|undefined, stale:number|undefined, retry=0;
     const refresh=()=>{request(MATCH+'/summaries').then(r=>setSummaries(r.summaries)).catch(()=>{}); request(MATCH+'/leaderboard').then(r=>setLeaders(r.leaderboard)).catch(()=>{}); request(MATCH+'/chat').then(r=>setMessages(old=>mergeChat<Message>(r.messages,old))).catch(()=>{})};
+    const resync=()=>{setStatus('Older ball history expired');request('/api/matches').then(r=>{const match=r.matches.find((item:any)=>item.id==='demo');if(match){last.current=Math.max(0,match.seq-80);setBalls([]);setBoard(null);setLastSync('')}}).catch(()=>{}).finally(()=>{if(!cancelled)timer=window.setTimeout(connect,500)})};
     const connect=()=>{
       if(cancelled)return;
       if(!navigator.onLine){setStatus('Offline');return}
@@ -59,6 +60,7 @@ function App(){
       ws.onopen=()=>{retry=0;setStatus('Live');resetStale();refresh()};
       ws.onmessage=e=>{
         resetStale(); const d=JSON.parse(e.data);
+        if(d.type==='expired'){window.clearTimeout(stale);socket.current=null;ws.close();resync();return}
         if(d.type==='ball'){
           const disposition=sequenceDisposition(last.current,d.seq);
           if(disposition==='duplicate')return;
@@ -71,7 +73,7 @@ function App(){
         else if(d.type==='chat')setMessages(old=>mergeChat(old,[d]));
       };
       ws.onclose=(event)=>{if(socket.current!==ws)return;window.clearTimeout(stale);if(cancelled)return;
-        if(event.code===4009){setStatus('Older ball history expired');request('/api/matches').then(r=>{const match=r.matches.find((item:any)=>item.id==='demo');if(match){last.current=Math.max(0,match.seq-80);setBalls([]);setBoard(null);setLastSync('')}}).catch(()=>{}).finally(()=>{if(!cancelled)timer=window.setTimeout(connect,500)});return}
+        if(event.code===4009){resync();return}
         setStatus(navigator.onLine?'Reconnecting':'Offline');if(navigator.onLine)timer=window.setTimeout(connect,Math.min(15000,500*2**retry++)+Math.random()*350)};
       ws.onerror=()=>ws.close();
     };
@@ -82,7 +84,7 @@ function App(){
     request('/api/matches').then(r=>{
       if(cancelled)return;
       const match=r.matches.find((item:any)=>item.id==='demo');
-      if(match&&last.current>match.seq){last.current=0;setBoard(null);setBalls([]);setLastSync('')}
+      if(match&&(last.current>match.seq||match.seq-last.current>80)){last.current=0;setBoard(null);setBalls([]);setLastSync('')}
       if(match&&last.current===0){last.current=Math.max(0,match.seq-80)}
     }).catch(()=>{}).finally(()=>{if(!cancelled&&socket.current===null)connect()});
     return()=>{cancelled=true;window.clearTimeout(timer);window.clearTimeout(stale);socket.current?.close();window.removeEventListener('offline',offline);window.removeEventListener('online',online)};

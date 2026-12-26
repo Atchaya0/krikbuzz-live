@@ -39,6 +39,7 @@ async def test_old_cycles_pruned_without_resetting_sequence(tmp_path):
             assert client.get("/api/matches/demo/balls?since=0").status_code == 410
             # The handshake must succeed, or a browser never receives the 4009 code.
             with client.websocket_connect("/ws?matchId=demo&since=0") as ws:
+                assert ws.receive_json() == {"type": "expired"}
                 with pytest.raises(WebSocketDisconnect) as closed:
                     ws.receive_json()
             assert closed.value.code == 4009

@@ -232,6 +232,8 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
             # Accept first: a browser sees only 1006 when the handshake is refused,
             # and the client needs 4009 to drop its expired cursor.
             await ws.accept()
+            # A hosting proxy may not pass the close frame on promptly, so say it in a message too.
+            await ws.send_json({"type": "expired"})
             await ws.close(code=4009)
         else:
             await ws.close(code=1008)
