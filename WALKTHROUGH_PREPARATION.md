@@ -1,7 +1,7 @@
 # Walkthrough preparation
 
 1. **How does a delivery reach clients?** In app/live.py turn() locks match state, computes a delivery, persists it and its AI job, commits, then publishes the payload.
-2. **How is replay made consistent?** websocket() adds its queue under the same Hub lock as turn(), captures the last sequence, then replays through that boundary.
+2. **How is replay made consistent?** websocket() adds its queue first, then reads the last sequence and oldest retained ball in one query, replays through that boundary and drains the queue. A ball committed before the read is replayed, a later one arrives on the queue, and duplicates are skipped by sequence. It takes no hub lock, so many viewers connect in parallel without delaying the simulator.
 3. **What if a client is slow?** Hub publishes into bounded queues. When a queue is full, it removes that subscriber and sends a close sentinel, permitting reconnect.
 4. **How is authentication verified?** app/auth.py decodes HS256 using a fixed algorithm, checks issuer, subject and expiration, and loads the user from storage.
 5. **Why is the role loaded from storage?** The database contains the authorized role; public requests cannot select it.
@@ -23,7 +23,7 @@
 20. **How is the target calculated?** live.turn sets the second innings target to first innings score plus one.
 21. **How are ties represented?** With equal scores at the end of innings two, cricket.deliver sets the result to Match tied.
 22. **How does the simulator run without fans?** main.py creates its task in the app lifespan independent of socket count.
-23. **What is the delivery interval?** turn() stores next_delivery 2.5 seconds ahead (DELIVERY_INTERVAL); simulator() sleeps until that deadline instead of polling.
+23. **What is the delivery interval?** turn() stores next_delivery 2.3 seconds ahead, leaving room for database time within the 3-second rule (DELIVERY_INTERVAL); simulator() sleeps until that deadline instead of polling.
 24. **Why persist next_delivery?** It allows a restarted instance to honor the last stored delivery cadence.
 25. **What makes ball identity durable?** Delivery has a unique match_id and seq constraint; MatchState holds the next sequence base.
 26. **What happens when a new cycle starts?** turn inserts a new MatchCycle and Innings while retaining MatchState.seq.
@@ -88,9 +88,9 @@ V3 isolated sustained benchmark passed both the one-second live threshold and th
 | Auth | app/auth.py:signup, login, issue_token, decode_token, current_user, admin_user | Argon2 hashes passwords and JWT contains a signed/expiring user identifier. The DB determines role; test a tampered token and fan simulation request. |
 | Schema | app/models.py:MatchState, Delivery, Prediction, PredictionScore, AIJob | Identify unique constraints and foreign keys. One persistent sequence spans cycles. Find the Alembic migration creating each. |
 | Cricket | app/cricket.py:deliver, scoreboard | Walk through six legal balls including a wide, a no-ball, a wicket and strike change. Calculate CRR from legal balls. |
-| Schedule | app/live.py:turn, simulator | Compare timezone-aware persisted deadline, acquire row lock, calculate event, commit and publish. Scheduler now sleeps until next 2.5s deadline instead of repeatedly querying every 0.1s. |
+| Schedule | app/live.py:turn, simulator | Compare timezone-aware persisted deadline, acquire row lock, calculate event, commit and publish. Scheduler now sleeps until next 2.3s deadline instead of repeatedly querying every 0.1s. |
 | WebSocket hub | app/live.py:Hub.publish, websocket | Serialize each ball once. Bounded queues prevent a slow client from blocking simulator. Origin and future cursor validated. |
-| Replay | app/live.py:replay, websocket | Register queue under same hub lock as turn, read snapshot boundary and send paged committed events through that boundary, then drain live queue. Browser reconnects with last processed seq. |
+| Replay | app/live.py:replay, websocket | Register queue without the hub lock, read the boundary, send paged committed events through it, then drain the live queue, skipping duplicates. Browser reconnects with last processed seq. |
 | Predictions | app/predictions.py:submit | Derive eligible over, lock MatchState in DB, reject duplicates and invalid timing. An illegal first ball locks its over; cycle precondition avoids stale submissions. |
 | Leaderboard | app/predictions.py:score_predictions, ranks | Determine bucket; correct 10, adjacent 3, distant 0. Unique score per prediction makes scoring idempotent. Aggregate ranks after commit. |
 | AI commentary | app/ai.py:commentary_worker, structured, render_commentary, QuotaGate | Persist job with delivery, batch separately; exact candidate per sequence validated. Quota reserves interactive calls and provider errors produce labelled factual fallback. |
@@ -112,7 +112,7 @@ V3 isolated sustained benchmark passed both the one-second live threshold and th
 ## Mock walkthrough B — AI and product (20 minutes)
 
 - 0–5: Explain AIJob persistence and why the delivery broadcast precedes model calls. Show batching and exact per-sequence validation. Follow-up: how is the player identity protected from hallucination?
-- 5–9: Describe free-tier request math at 2.5s cadence. At 100 RPD with 25% interactive reserve, how many eight-ball batches are available? Why does consumer AI Pro not imply API capacity?
+- 5–9: Describe free-tier request math at 2.3s cadence. At 100 RPD with 25% interactive reserve, how many eight-ball batches are available? Why does consumer AI Pro not imply API capacity?
 - 9–12: Walk through structured model responses, strict moderation bool, provider timeout/429/cooldown and fallback. Follow-up: what happens if moderation fails or the model returns an unrecognized tool?
 - 12–16: Demonstrate user-visible prediction timing, leaderboard, assistant and live score states. Explain what is cached locally and why only public score data is cached.
 - 16–20: Compare deterministic answers with LLM selection and show actual tests. Be explicit that real Gemini and voice/microphone permission tests are separate from fixture tests.

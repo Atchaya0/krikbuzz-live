@@ -84,7 +84,7 @@ At the end of Phase 2 this was a single-instance architecture. Separate instance
 
 
 ## Phase 3 architecture changes
-The simulator now waits for its calculated persisted deadline (2.5s nominal) rather than polling the database every 0.1s. Committed ball fan-out occurs before the leaderboard aggregation, which runs outside the local simulation lock. The production readiness endpoint checks sequence freshness. AI request budget reserves interactive capacity and starts a 60s cooldown after 429; worker batching and retry remain separate from scoring. The PWA service worker caches only static same-origin shell assets; public scoreboard/sequence/recent balls are cached in localStorage and labelled stale when disconnected. Authentication session data remains in sessionStorage. Browser voice input is optional and retains normal textual Q&A.
+The simulator now waits for its calculated persisted deadline (2.3s nominal) rather than polling the database every 0.1s. Committed ball fan-out occurs before the leaderboard aggregation, which runs outside the local simulation lock. The production readiness endpoint checks sequence freshness. AI request budget reserves interactive capacity and starts a 60s cooldown after 429; worker batching and retry remain separate from scoring. The PWA service worker caches only static same-origin shell assets; public scoreboard/sequence/recent balls are cached in localStorage and labelled stale when disconnected. Authentication session data remains in sessionStorage. Browser voice input is optional and retains normal textual Q&A.
 
 ## Phase 4 architecture
 

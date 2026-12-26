@@ -14,7 +14,7 @@ from .models import Match, MatchState, MatchCycle, Innings, Player, Delivery, AI
 
 router = APIRouter()
 DEMO = "demo"
-DELIVERY_INTERVAL = 2.5
+DELIVERY_INTERVAL = 2.3  # leaves room for database time inside the 3 s limit
 
 
 class Hub:
@@ -213,21 +213,23 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
         return
     hub = ws.app.state.hub
     queue = asyncio.Queue(maxsize=128)
-    async with hub.lock:
-        # Register first: a remote instance can commit and publish during the DB read.
-        hub.clients.add(queue)
-        try:
-            async with ws.app.state.sessions() as db:
-                boundary = (await db.get(MatchState, DEMO)).seq
-                oldest = await db.scalar(select(func.min(Delivery.seq)).where(Delivery.match_id == DEMO))
-        except SQLAlchemyError:
-            hub.clients.discard(queue)
-            await ws.close(code=1013)
-            return
-        if since > boundary or (oldest is not None and since < oldest - 1):
-            hub.clients.discard(queue)
-            await ws.close(code=4009 if oldest is not None and since < oldest - 1 else 1008)
-            return
+    # Register first, then read: a ball committed before the read is replayed, a later
+    # one arrives on the queue, and duplicates are skipped by sequence. No hub lock, so
+    # viewers connect in parallel and never delay the simulator.
+    hub.clients.add(queue)
+    try:
+        async with ws.app.state.sessions() as db:
+            oldest_seq = select(func.min(Delivery.seq)).where(Delivery.match_id == DEMO).scalar_subquery()
+            boundary, oldest = (await db.execute(
+                select(MatchState.seq, oldest_seq).where(MatchState.match_id == DEMO))).one()
+    except SQLAlchemyError:
+        hub.clients.discard(queue)
+        await ws.close(code=1013)
+        return
+    if since > boundary or (oldest is not None and since < oldest - 1):
+        hub.clients.discard(queue)
+        await ws.close(code=4009 if oldest is not None and since < oldest - 1 else 1008)
+        return
     await ws.accept()
     async def receive():
         while True:

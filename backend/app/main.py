@@ -35,7 +35,10 @@ async def supervise(worker, app):
 def create_app(settings: Settings, *, initialize_schema=False, start_workers=True):
     @asynccontextmanager
     async def lifespan(app):
-        engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+        # Keep Postgres connections open (a new one costs several round trips) while
+        # staying under the 15-client limit of a small hosted pooler.
+        pool = {"pool_size": 10, "max_overflow": 3} if settings.database_url.startswith("postgresql") else {}
+        engine = create_async_engine(settings.database_url, pool_pre_ping=True, **pool)
         if settings.database_url.startswith("sqlite"):
             @event.listens_for(engine.sync_engine, "connect")
             def enable_foreign_keys(connection, _):

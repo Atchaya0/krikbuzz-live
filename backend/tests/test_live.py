@@ -28,3 +28,13 @@ def test_replay_and_restart(tmp_path):
             assert ws.receive_json()["seq"] == next_seq
         assert client.get("/api/matches").json()["matches"][0]["seq"] >= next_seq
 
+
+def test_viewers_connect_while_the_simulator_holds_the_hub_lock(tmp_path):
+    settings = Settings("sqlite+aiosqlite:///"+(tmp_path/"match.db").as_posix(),
+                        "testing-secret-with-at-least-32-characters", ("http://localhost:5173",))
+    app = create_app(settings, initialize_schema=True, start_workers=False)
+    with TestClient(app) as client:
+        client.portal.call(app.state.hub.lock.acquire)
+        with client.websocket_connect("/ws?matchId=demo&since=0"):
+            assert len(app.state.hub.clients) == 1
+        client.portal.call(app.state.hub.lock.release)
