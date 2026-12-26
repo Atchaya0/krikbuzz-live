@@ -45,6 +45,8 @@ Defaults: 10 RPM, 100 RPD, 8 balls per batch, 18s maximum batch fill wait; 25% r
 
 CPU-only open models on a small VM may avoid API request quota but incur memory, CPU and latency tradeoffs. A small quantized text model is a possible future provider, but no inference throughput/safety benchmark exists and moderation still needs validation. Do not assume it can generate grounded lines every 2.5s on a free VM.
 
+> Update, 26 December 2026: the app is now deployed at https://krikbuzz-t20-atchaya.onrender.com (Render and Supabase). Statements below that public deployment is pending or blocked describe the earlier state. See the latest section of [TEST_REPORT.md](TEST_REPORT.md).
+
 ## Final account and model update
 
 The developer confirmed that Azure for Students activation failed and Oracle requires a credit card they do not possess. Neither is presently actionable. There is no confirmed eligible free always-on provider with a stable URL through January 31. The least disruptive alternative is the existing VM-compatible Compose stack on a genuinely available free/student VM, or an authorized independently always-on machine with reliable internet and a stable free hostname. A sleeping local laptop or temporary tunnel cannot satisfy the live-link requirement. Account signup and public hosting remain deferred.

@@ -5,6 +5,8 @@ A public deployment requires an always-on container service with WebSocket suppo
 
 Hosting account selection, uptime guarantees, cost, quota and public testing remain pending. Do not use a sleeping service for the final competition deployment.
 
+> Update, 26 December 2026: the app is now deployed at https://krikbuzz-t20-atchaya.onrender.com (Render and Supabase). Statements below that public deployment is pending or blocked describe the earlier state. See the latest section of [TEST_REPORT.md](TEST_REPORT.md).
+
 ## Phase 2 hosting selection (21 Dec 2026)
 
 Vercel Hobby is a suitable personal-project frontend subject to its usage terms: https://vercel.com/docs/plans/hobby . Choose Vite root frontend and set VITE_API_URL to the HTTPS backend. Render paid Web Service ($7/month) supports WebSockets and avoids free service sleep. Managed PostgreSQL starts at $6/month plus $0.30/GB/month storage. A 5 GB initial DB yields $14.50/month before bandwidth, usage and tax. See https://render.com/hosting/postgresql and https://render.com/pricing . Free Render web services idle after 15 minutes and free PostgreSQL expires in 30 days (https://render.com/docs/free); neither meets the uptime target unassisted. The developer has explicitly deferred paid hosting, so public deployment remains BLOCKED.

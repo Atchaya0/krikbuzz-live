@@ -27,6 +27,8 @@ The personalized brief lists exact paths: `GET /api/health` returns `{"status":"
 
 Mandatory maximum 100 (10+12+20+15+10+18+15). G1 and G2 are explicitly good-to-have goals; they have no separate points specified in the supplied rubric. Bonus maximum +30; the brief does not allocate points individually per bonus feature. No public link has been deployed, so no mandatory or bonus marks can currently be claimed as officially earned. Local evidence is a preparation estimate only. The walkthrough is separately weighted 50% and cannot be scored before the actual walkthrough.
 
+> Update, 26 December 2026: the app is now deployed at https://krikbuzz-t20-atchaya.onrender.com (Render and Supabase). Statements below that public deployment is pending or blocked describe the earlier state. See the latest section of [TEST_REPORT.md](TEST_REPORT.md).
+
 ## Final verification update
 
 The final real-provider distributed run succeeded with 5,000/5,000 events, 34/34 reconnects, 64.968ms maximum and 2.552s maximum delivery interval. All 100 target balls had persisted AI-assisted commentary. Backend tests total 36 passed across gated and real suites, and all 7 browser/frontend tests passed including real two-browser chat. Actual Web Push registration returned permission denied in an isolated Chrome context. Public requirements and full Compose runtime remain unverified, with the latter blocked by registry download failures. See the final report and raw evidence.

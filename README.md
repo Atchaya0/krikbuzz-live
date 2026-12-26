@@ -2,7 +2,9 @@
 
 AI-powered real-time T20 cricket match centre built for India AI Open 2026. The live demo persists deliveries and match state, serves ordered WebSocket replay, supports authenticated fan predictions and chat, and implements grounded AI features.
 
-**Final-round status:** PostgreSQL-backed simulation, Redis distributed delivery, verified Gemini Decisions AI, predictions, chat, innings highlights, PWA and voice features are implemented. The review application runs locally. Public deployment, official live marks and actual device push verification remain pending. Additional expenditure is INR 0. See [competition traceability](COMPETITION_TRACEABILITY.md) and [test report](TEST_REPORT.md).
+**Live demo:** https://krikbuzz-t20-atchaya.onrender.com (Render and Supabase free plans, Singapore; a single backend instance without Redis; the first visit after an idle period can take about a minute).
+
+**Status:** PostgreSQL-backed simulation, ordered WebSocket replay, predictions, moderated chat, grounded AI commentary and Ask, innings highlights, PWA and voice features are implemented and deployed. Redis two-instance delivery was verified locally and is not enabled on the public link. Official marks and wicket push on a real device remain unverified. Additional expenditure is INR 0. See [competition traceability](COMPETITION_TRACEABILITY.md) and [test report](TEST_REPORT.md).
 
 ## Match insights and written commentary
 

@@ -108,3 +108,14 @@ Final full backend rerun after the push encryption regression was added: **28 pa
 - GitHub Actions run #8 (commit a2c4d3e) passed, including the Docker image build and start check.
 - Commentary writer, one real request to gemini-3.5-flash-lite (26 December): 8/8 lines passed the fact check. Sustained coverage not measured.
 - Not verified: public network latency and uptime.
+
+## Public deployment check, 26 December 2026
+
+Commit 3747912 on https://krikbuzz-t20-atchaya.onrender.com (Render free instance and Supabase free PostgreSQL, both in Singapore, no Redis). Measured from one desktop browser:
+
+- 50 WebSocket viewers: all 50 connected, the last after about 10.2 s; browsers open connections to one host one at a time.
+- 25-second window: no missed or out-of-order balls on any connection; the 7 balls received live by all 50 arrived within 28 ms of each other.
+- Interval between ball timestamps: average 2.309 s, maximum 2.310 s in that window.
+- Median round trip: 84 ms for /api/health, 117 ms for /api/matches.
+
+Not measured: server-to-viewer latency (the test machine clock was not synchronised with the server), a multi-hour run, AI quota behaviour over a long run, and wicket push on a real device. With the database first in Mumbai, only 42 of 50 viewers connected within 25 s; parallel connection setup and moving the database to Singapore fixed this.

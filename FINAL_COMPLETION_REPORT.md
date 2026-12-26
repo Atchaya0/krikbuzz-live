@@ -140,3 +140,5 @@ Review the updated localhost application when awake, allow notifications in your
 ## 20. Final readiness verdict
 
 Local product and regression evidence are ready for developer review. Real Gemini factual selection and cross-instance data flow work. Full local production container verification, true device push, strict fresh-prose AI interpretation, and all public criteria remain open. The next phase starts when a qualifying free hosting account is available. Total additional spend ₹0. The competition form has not been submitted.
+
+> Update, 26 December 2026: the app is now deployed at https://krikbuzz-t20-atchaya.onrender.com (Render and Supabase). Statements below that public deployment is pending or blocked describe the earlier state. See the latest section of [TEST_REPORT.md](TEST_REPORT.md).
