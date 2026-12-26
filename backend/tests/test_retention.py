@@ -36,9 +36,12 @@ async def test_old_cycles_pruned_without_resetting_sequence(tmp_path):
         assert stored == sequences[1:]
         assert cycles == [2, 3, 4]
         with TestClient(app) as client:
-            assert client.get("/api/matches/demo/balls?since=0").status_code == 410
-            # The handshake must succeed, or a browser never receives the 4009 code.
+            # Contract clients get the retained balls, never an error.
+            assert [ball["seq"] for ball in client.get("/api/matches/demo/balls?since=0").json()["balls"]] == sequences[1:]
             with client.websocket_connect("/ws?matchId=demo&since=0") as ws:
+                assert ws.receive_json()["seq"] == sequences[1]
+            # The web client asks to be told: the handshake must succeed, or a browser never receives the 4009 code.
+            with client.websocket_connect("/ws?matchId=demo&since=0&resync=1") as ws:
                 assert ws.receive_json() == {"type": "expired"}
                 with pytest.raises(WebSocketDisconnect) as closed:
                     ws.receive_json()

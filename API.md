@@ -6,8 +6,8 @@
 | POST | /api/auth/signup | email, password, name → token and user |
 | POST | /api/auth/login | email, password → token and user |
 | GET | /api/matches | matches array with demo state |
-| GET | /api/matches/demo/balls?since=0 | balls array, ascending seq |
-| WS | /ws?matchId=demo&since=0 | ball events with type=ball and seq; commentary, chat, leaderboard and heartbeat events |
+| GET | /api/matches/demo/balls?since=0 | balls array, ascending seq; a cursor older than retention returns every retained ball |
+| WS | /ws?matchId=demo&since=0 | ball events with type=ball and seq; commentary, chat, leaderboard and heartbeat events. Add `resync=1` to get close code 4009 for an expired cursor instead |
 | POST | /api/matches/demo/predictions | innings, over, bucket; Bearer required |
 | GET | /api/matches/demo/leaderboard | leaderboard array |
 | POST | /api/matches/demo/chat | text; Bearer required |

@@ -192,10 +192,7 @@ async def matches(request: Request):
 @router.get("/api/matches/{match_id}/balls")
 async def balls(match_id: str, request: Request, since: int = Query(0, ge=0)):
     require_match(match_id)
-    async with request.app.state.sessions() as db:
-        oldest = await db.scalar(select(func.min(Delivery.seq)).where(Delivery.match_id == DEMO))
-    if oldest is not None and since < oldest - 1:
-        raise HTTPException(410, "Ball history has expired; reconnect from the latest match sequence")
+    # Balls older than the retained cycles are gone; return every retained ball after since.
     return {"balls": await replay(request.app, since)}
 
 
@@ -206,7 +203,7 @@ async def simulate(match_id: str, request: Request, user=Depends(admin_user)):
 
 
 @router.websocket("/ws")
-async def websocket(ws: WebSocket, matchId: str, since: int = 0):
+async def websocket(ws: WebSocket, matchId: str, since: int = 0, resync: int = 0):
     origin = ws.headers.get("origin")
     if matchId != DEMO or since < 0 or (origin and origin not in ws.app.state.settings.origins):
         await ws.close(code=1008)
@@ -226,9 +223,10 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
         hub.clients.discard(queue)
         await ws.close(code=1013)
         return
-    if since > boundary or (oldest is not None and since < oldest - 1):
+    expired = oldest is not None and since < oldest - 1
+    if since > boundary or (expired and resync):
         hub.clients.discard(queue)
-        if oldest is not None and since < oldest - 1:
+        if expired:
             # Accept first: a browser sees only 1006 when the handshake is refused,
             # and the client needs 4009 to drop its expired cursor.
             await ws.accept()
@@ -243,6 +241,9 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
         while True:
             await ws.receive_text()
     receiver = asyncio.create_task(receive())
+    # Contract clients with an expired cursor get every retained ball.
+    if expired:
+        since = oldest - 1
     last = since
     try:
         while last < boundary:

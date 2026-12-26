@@ -50,7 +50,26 @@ Within frontend, run `npm run lint` and `npm run build`. Install Chrome or Playw
 
 ## Verified performance
 
-Phase 3 mixed PostgreSQL workload delivered 5,000/5,000 events across 50 clients with no missed, duplicate or out-of-order events and 17/17 reconnects. Maximum live latency was 485.849 ms and maximum delivery interval 2.654 s; the synthetic AI provider fixture and 1,223 concurrent API calls are explicitly documented. Earlier isolated V3 and failed V2 reports are retained; public verification remains pending.
+Phase 3 mixed PostgreSQL workload delivered 5,000/5,000 events across 50 clients with no missed, duplicate or out-of-order events and 17/17 reconnects. Maximum live latency was 485.849 ms and maximum delivery interval 2.654 s; the synthetic AI provider fixture and 1,223 concurrent API calls are explicitly documented. Earlier isolated V3 and failed V2 reports are retained; these figures are from local runs; see [TEST_REPORT.md](TEST_REPORT.md) for the public deployment checks.
+
+## Feature status
+
+| Item | Status |
+| --- | --- |
+| M1 Accounts and roles | Done, covered by tests |
+| M2 Live feed and data model | Done, running on the live link |
+| M3 Realtime and reconnect replay | Done. 50 viewers checked on the live link with no missed balls; server-to-viewer delay on the public link not measured |
+| M4 Predictions and leaderboard | Done, covered by tests |
+| M5 Chat, rate limit, moderation | Done, covered by tests |
+| M6 AI commentary and Ask | Done, with a rule-based fact check and labelled fallback lines |
+| M7 Engineering | Tests, CI, documents |
+| G1 Redis across two instances | Built and tested locally; the live link runs one instance without Redis |
+| G2 Innings summary | Done |
+| Bonus: wicket push, offline PWA, voice Ask | Built; push and offline not yet checked on a real phone; voice depends on the browser |
+
+## Test logins
+
+Fan accounts are open: sign up on the live link with any email and a password of at least 8 characters. The admin account (needed for `/simulate`) is configured through environment variables and is not published here.
 
 ## Documentation
 
@@ -115,4 +134,4 @@ Read the [final completion report](FINAL_COMPLETION_REPORT.md) for the 36 passin
 
 For Groq primary with Gemini fallback, set AI_PROVIDER=groq, AI_API_KEY and AI_MODEL for Groq, plus GEMINI_API_KEY and GEMINI_MODEL. The second provider is tried when the first request or schema validation fails. Keys belong only in environment variables.
 
-Storage policy: three demo cycles, 1,000 recent chat messages and 100,000 accounts. Old replay cursors return HTTP 410 or WebSocket close code 4009. PostgreSQL storage must be monitored because physical database size includes indexes and managed-service overhead.
+Storage policy: three demo cycles, 1,000 recent chat messages and 100,000 accounts. A cursor older than the retained history gets every retained ball. The web app connects with `resync=1`, so it is told to reload the scorecard instead (close code 4009). PostgreSQL storage must be monitored because physical database size includes indexes and managed-service overhead.

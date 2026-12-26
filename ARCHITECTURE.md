@@ -57,6 +57,17 @@ sequenceDiagram
 
 This is the implemented replay design. Redis carries transient notifications while PostgreSQL supports durable recovery. If replay backlog exceeds queue capacity, close the connection and let the fan reconnect. At 100,000 fans, socket memory, connection fan-out and reconnect database traffic must be measured first.
 
+## Trade-offs
+
+| Choice | Why | Cost |
+| --- | --- | --- |
+| One web service serves the API, WebSocket and built frontend | One public address and free hosting | A deploy or restart drops every socket; clients reconnect and replay |
+| PostgreSQL is the source of truth, Redis only notifies | A lost message is recovered from the database | Reconnect storms become database reads |
+| In-process fan-out on the live link | No Redis needed for one instance | It cannot scale past one instance until Redis is enabled |
+| Only the current and two previous match cycles are kept | The demo loops forever and the free database is 500 MB | Older balls are gone; an older cursor gets what is retained |
+| AI picks or writes lines, then a rule list checks facts | Stays within free quotas and limits invented statistics | Some balls use fallback lines, and rules cannot prove every sentence |
+| Free hosting | No budget | The service can sleep when idle and monthly bandwidth is limited |
+
 ## Folder structure
 - backend/app: FastAPI configuration, database, contracts and domain services.
 - backend/alembic: schema evolution.
