@@ -228,7 +228,13 @@ async def websocket(ws: WebSocket, matchId: str, since: int = 0):
         return
     if since > boundary or (oldest is not None and since < oldest - 1):
         hub.clients.discard(queue)
-        await ws.close(code=4009 if oldest is not None and since < oldest - 1 else 1008)
+        if oldest is not None and since < oldest - 1:
+            # Accept first: a browser sees only 1006 when the handshake is refused,
+            # and the client needs 4009 to drop its expired cursor.
+            await ws.accept()
+            await ws.close(code=4009)
+        else:
+            await ws.close(code=1008)
         return
     await ws.accept()
     async def receive():

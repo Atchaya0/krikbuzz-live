@@ -37,8 +37,9 @@ async def test_old_cycles_pruned_without_resetting_sequence(tmp_path):
         assert cycles == [2, 3, 4]
         with TestClient(app) as client:
             assert client.get("/api/matches/demo/balls?since=0").status_code == 410
-            with pytest.raises(WebSocketDisconnect) as closed:
-                with client.websocket_connect("/ws?matchId=demo&since=0"):
-                    pass
+            # The handshake must succeed, or a browser never receives the 4009 code.
+            with client.websocket_connect("/ws?matchId=demo&since=0") as ws:
+                with pytest.raises(WebSocketDisconnect) as closed:
+                    ws.receive_json()
             assert closed.value.code == 4009
             assert [ball["seq"] for ball in client.get("/api/matches/demo/balls?since=1").json()["balls"]] == sequences[1:]
