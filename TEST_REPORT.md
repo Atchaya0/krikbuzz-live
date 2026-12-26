@@ -105,4 +105,6 @@ Final full backend rerun after the push encryption regression was added: **28 pa
 - Backend with real PostgreSQL 16 and Redis: 62 passed, 8 live-provider cases skipped (Python 3.13, Linux).
 - Browser and frontend: 7 passed, 1 live-provider chat case skipped.
 - Two-instance load test, 50 WebSocket clients, synthetic AI fixture: 5,000/5,000 events, none missed, duplicated or out of order, 34/34 reconnects, p95 12.7 ms, maximum 76.2 ms, maximum ball interval 2.505 s. Raw result: sustained-local-report-final-insights-local.json.
-- Not verified: the commentary writer against a real model, the Docker image build, public network latency and uptime.
+- GitHub Actions run #8 (commit a2c4d3e) passed, including the Docker image build and start check.
+- Commentary writer, one real request to gemini-3.5-flash-lite (26 December): 8/8 lines passed the fact check. Sustained coverage not measured.
+- Not verified: public network latency and uptime.

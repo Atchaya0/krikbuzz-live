@@ -18,10 +18,13 @@ from .cricket import TEAMS
 logger = logging.getLogger(__name__)
 
 PROMPT = (
-    "You are a lively T20 cricket commentator. Write one sentence (under 25 words) for every "
-    "delivery given. Use only the facts supplied. Name the batter or the bowler. Never describe "
-    "shot types, field positions, how a wicket fell, crowd reaction, milestones or anything else "
-    "that is not in the data. Vary your sentences. Write numbers as digits."
+    "You are an excited T20 television commentator calling a live match. Write one short line "
+    "(under 20 words) for every delivery given. Put energy into it: exclaim on FOUR, SIX and "
+    "WICKET, build pressure on dot balls, and use the score, runs needed or balls left when they "
+    "add drama. Never start two lines the same way, and avoid flat phrasing such as 'concedes', "
+    "'gives' or 'bowls to'. Use only the facts supplied and name the batter or the bowler. Never "
+    "describe shot types, field positions, how a wicket fell, crowd reaction, milestones or "
+    "anything else that is not in the data. Write numbers as digits."
 )
 
 

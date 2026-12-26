@@ -14,4 +14,4 @@ The developer provided the AI Studio Free Tier evidence and authorized real API 
 Codex helped with the integration, Redis pub/sub, indexing, race handling, test automation, UI and documentation. The developer must understand each path, demonstrate it and disclose the actual AI use during the walkthrough. The official brief is supplied by the developer and mapped in COMPETITION_TRACEABILITY.md.
 
 ## Commentary writer and match insights
-Claude wrote the fact-checked commentary writer, the match insights panel, their tests and the related notes. Verified with fixtures and local browser tests; the writer has not yet been run against a real model. The developer must review and be able to explain this code.
+Claude wrote the fact-checked commentary writer, the match insights panel, their tests and the related notes. Verified with fixtures and local browser tests; one real request to the writer's model returned 8 of 8 lines that passed the fact check. The developer must review and be able to explain this code.
